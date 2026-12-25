@@ -1,13 +1,50 @@
+/* Every colour lives here, once for light and once for dark, so that rules never need
+   to know which one is showing. The header is dark in both. */
 :root {
   --text: #1f2937;
   --muted: #5b6472;
   --line: #d6dae1;
   --surface: #ffffff;
   --page: #f1f3f6;
+  --list: #e2e6ec;
+  --hover: rgb(0 0 0 / 6%);
   --accent: #2563eb;
+  --on-accent: #ffffff;
   --danger: #b42318;
+  --danger-line: #f0b4ae;
+  --danger-surface: #fdecea;
+  --warning: #7a4d00;
+  --warning-line: #e3c878;
+  --warning-surface: #fff8e1;
+  --success: #047857;
+  --shadow: rgb(0 0 0 / 20%);
+  --backdrop: rgb(0 0 0 / 50%);
   --radius: 8px;
   color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e5e7eb;
+    --muted: #a3adbb;
+    --line: #3b4657;
+    --surface: #242e3d;
+    --page: #0d121b;
+    --list: #18202c;
+    --hover: rgb(255 255 255 / 9%);
+    --accent: #7ab0ff;
+    --on-accent: #0b1424;
+    --danger: #ff9d94;
+    --danger-line: #7d3a35;
+    --danger-surface: #3a1d1c;
+    --warning: #f5cf73;
+    --warning-line: #6e5820;
+    --warning-surface: #332a12;
+    --success: #4ad3a0;
+    --shadow: rgb(0 0 0 / 60%);
+    --backdrop: rgb(0 0 0 / 65%);
+    color-scheme: dark;
+  }
 }
 
 * {
@@ -78,7 +115,7 @@ button:disabled {
 .primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .danger {
@@ -132,14 +169,14 @@ label > * {
 
 .notice {
   padding: 0.625rem 0.75rem;
-  border: 1px solid #e3c878;
+  border: 1px solid var(--warning-line);
   border-radius: var(--radius);
-  background: #fff8e1;
+  background: var(--warning-surface);
 }
 
 .notice.error {
-  border-color: #f0b4ae;
-  background: #fdecea;
+  border-color: var(--danger-line);
+  background: var(--danger-surface);
   color: var(--danger);
 }
 
@@ -180,7 +217,7 @@ label > * {
   .add-button:hover,
   .quiet:hover,
   .title button:hover {
-    background: rgb(0 0 0 / 6%);
+    background: var(--hover);
   }
 }
 
@@ -375,7 +412,7 @@ label > * {
 }
 
 .status[data-connected='true'] {
-  color: #047857;
+  color: var(--success);
 }
 
 .lists {
@@ -397,7 +434,7 @@ label > * {
   max-height: 100%;
   padding: 0.5rem;
   border-radius: var(--radius);
-  background: #e2e6ec;
+  background: var(--list);
 }
 
 .list-header {
@@ -436,7 +473,7 @@ label > * {
 }
 
 .card.overlay {
-  box-shadow: 0 6px 16px rgb(0 0 0 / 20%);
+  box-shadow: 0 6px 16px var(--shadow);
   cursor: grabbing;
 }
 
@@ -472,11 +509,12 @@ dialog {
   border: 0;
   border-radius: var(--radius);
   color: inherit;
+  background: var(--surface);
   overflow: auto;
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: var(--backdrop);
 }
 
 dialog form {
