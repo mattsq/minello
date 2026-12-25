@@ -431,7 +431,7 @@ label > * {
   background: var(--surface);
 }
 
-.board-error {
+.board-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -460,8 +460,13 @@ label > * {
   content: '';
 }
 
-.status[data-connected='true'] {
+.status[data-status='Live'] {
   color: var(--success);
+}
+
+.status[data-status='Offline'] {
+  color: var(--warning);
+  font-weight: 600;
 }
 
 .lists {

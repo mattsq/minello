@@ -6,5 +6,5 @@ import { createClient } from '@/lib/supabase/server'
 export default async function BoardPage({ params }: PageProps<'/app/board/[boardId]'>) {
   const { boardId } = await params
   const board = await fetchBoard(await createClient(), boardId)
-  return board ? <Board initialBoard={board} /> : <NoAccess />
+  return board ? <Board initialBoard={board} /> : <NoAccess boardId={boardId} />
 }

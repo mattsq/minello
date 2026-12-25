@@ -8,6 +8,8 @@ it is built with Next.js and Supabase.
 - Drag cards with a mouse, a finger (press and hold) or the keyboard (Space, then arrows)
 - Changes by other people appear live
 - Everyone chooses the name that the others see
+- Without a connection, boards opened before on the device can still be read
+- Light or dark, following the device
 - Log in with an emailed link or code, with no passwords
 - Invite people by email address; each workspace is private to its members
 
@@ -56,7 +58,10 @@ running, they use it.
 | `profile.spec.ts` | Names and the coloured initials on cards |
 | `workspaces.spec.ts` | Invites, members, several workspaces |
 | `security.spec.ts` | Database access rules, tested directly against the API |
-| `pwa.spec.ts` | Manifest and icons |
+| `offline.spec.ts` | Read-only boards without a connection, and removing the saved copies |
+| `pwa.spec.ts` | Manifest and icons, dark mode |
+
+The offline page needs a production build, so `offline.spec.ts` fails against `pnpm dev`.
 
 Touch is tested in Chromium's phone emulation. Try a real iPhone before relying on it.
 

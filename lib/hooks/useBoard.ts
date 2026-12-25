@@ -6,6 +6,10 @@ import { createClient } from '@/lib/supabase/client'
 import { fetchBoard } from '@/lib/db/queries'
 import type { BoardData, Card, CardEdits, ChecklistItem, List } from '@/lib/db/types'
 import { endPosition, positionBefore } from '@/lib/positions'
+import { saveBoard } from '@/lib/savedBoards'
+import { useOnline } from './useOnline'
+
+const RETRY_MS = 10_000
 
 type Change<Row extends { [key: string]: unknown }> = RealtimePostgresChangesPayload<Row>
 
@@ -21,17 +25,23 @@ function upsert<T extends { id: string }>(items: T[], item: T): T[] {
  *
  * Our own changes also come back through Realtime. That is harmless, because applying
  * the same row twice changes nothing, so events are never skipped.
+ *
+ * With `isSavedCopy`, it only holds the copy, and leaves the network alone.
  */
-export function useBoard(initial: BoardData) {
+export function useBoard(initial: BoardData, isSavedCopy = false) {
   const [supabase] = useState(createClient)
   const [board, setBoard] = useState(initial)
   const [isGone, setIsGone] = useState(false)
   const [isConnected, setIsConnected] = useState(false)
+  // Whether the last attempt to load the board got an answer.
+  const [isReachable, setIsReachable] = useState(true)
+  const isOnline = useOnline()
+  const isOffline = isSavedCopy || !isOnline || !isReachable
   const [error, setError] = useState<string | null>(null)
 
   // Goes up with every change, so refresh() can tell that what it fetched is out of date.
   const changeCount = useRef(0)
-  // Cards that we have moved or ticked off on screen only, with the number of saves waiting.
+  // Items that we have moved or ticked off on screen only, with the number of saves waiting.
   const unsaved = useRef(new Map<string, number>())
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
 
@@ -58,6 +68,7 @@ export function useBoard(initial: BoardData) {
       for (let attempt = 0; attempt < 5; attempt++) {
         const countBefore = changeCount.current
         const fresh = await fetchBoard(supabase, boardId)
+        setIsReachable(true)
         if (!fresh) {
           setIsGone(true)
           return
@@ -74,11 +85,24 @@ export function useBoard(initial: BoardData) {
       }
     } catch (cause) {
       console.error(cause)
-      setError('Could not refresh the board. Check your connection.')
+      setIsReachable(false)
     }
   }, [supabase, boardId, mergeCard])
 
   useEffect(() => {
+    if (isReachable) return
+    const timer = setInterval(refresh, RETRY_MS)
+    return () => clearInterval(timer)
+  }, [isReachable, refresh])
+
+  // Keep a copy on this device, for when there is no connection. Wait for changes to
+  // be saved first, because one that fails must not end up in the copy.
+  useEffect(() => {
+    if (!isOffline && !isGone && unsaved.current.size === 0) saveBoard(board)
+  }, [board, isOffline, isGone])
+
+  useEffect(() => {
+    if (isSavedCopy) return
     const onList = ({ new: row }: Change<List>) => {
       if ('id' in row) change((b) => ({ ...b, lists: upsert(b.lists, row) }))
     }
@@ -129,7 +153,8 @@ export function useBoard(initial: BoardData) {
       .subscribe((status) => {
         setIsConnected(status === 'SUBSCRIBED')
         // Catch up on anything that happened before we were listening.
-        if (status === 'SUBSCRIBED') void refresh()
+        // After a failure, find out whether the server can be reached at all.
+        if (status !== 'CLOSED') void refresh()
       })
 
     // Phones suspend the connection in the background without always reporting it.
@@ -137,12 +162,14 @@ export function useBoard(initial: BoardData) {
       if (document.visibilityState === 'visible') void refresh()
     }
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', refresh)
 
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', refresh)
       void supabase.removeChannel(channel)
     }
-  }, [supabase, boardId, change, mergeCard, refresh])
+  }, [supabase, boardId, isSavedCopy, change, mergeCard, refresh])
 
   /** Reports a failed save. Returns whether the save worked. */
   function saved(problem: { message: string } | null, action: string): boolean {
@@ -152,6 +179,7 @@ export function useBoard(initial: BoardData) {
     }
     console.error(`Could not ${action}:`, problem)
     setError(`Could not ${action}. Please try again.`)
+    void refresh() // Shows "Offline" if the connection is the reason.
     return false
   }
 
@@ -226,6 +254,12 @@ export function useBoard(initial: BoardData) {
     return true
   }
 
+  function countUnsaved(id: string, difference: 1 | -1) {
+    const count = (unsaved.current.get(id) ?? 0) + difference
+    if (count > 0) unsaved.current.set(id, count)
+    else unsaved.current.delete(id)
+  }
+
   /** Shows a change to a card at once, then saves it. Puts the card back if that fails. */
   function changeCard(
     id: string,
@@ -233,8 +267,8 @@ export function useBoard(initial: BoardData) {
     update: (card: Card, board: BoardData) => Card,
     request: () => PromiseLike<{ data: Card | null; error: { message: string } | null }>
   ): Promise<boolean> {
-    const waiting = unsaved.current
-    waiting.set(id, (waiting.get(id) ?? 0) + 1)
+    const original = board.cards.find((card) => card.id === id)
+    countUnsaved(id, 1)
     change((b) => ({
       ...b,
       cards: b.cards.map((card) => (card.id === id ? update(card, b) : card)),
@@ -243,16 +277,16 @@ export function useBoard(initial: BoardData) {
     // One at a time, so that quick successive changes are saved in the order they were made.
     const save = saveQueue.current.then(async () => {
       const { data, error } = await request()
-      const left = (waiting.get(id) ?? 1) - 1
-      if (left > 0) waiting.set(id, left)
-      else waiting.delete(id)
+      countUnsaved(id, -1)
 
       if (saved(error, action) && data) {
         change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
         return true
       }
       // Put the card back the way the database has it.
-      const { data: actual } = await supabase.from('cards').select().eq('id', id).maybeSingle()
+      const lookup = await supabase.from('cards').select().eq('id', id).maybeSingle()
+      // Without a connection we cannot ask, so put it back the way it was on screen.
+      const actual = lookup.error ? original : lookup.data
       change((b) => ({
         ...b,
         cards: actual ? upsert(b.cards, actual) : b.cards.filter((card) => card.id !== id),
@@ -313,16 +347,20 @@ export function useBoard(initial: BoardData) {
           item.id === id ? { ...item, is_done } : item
         ),
       }))
+    countUnsaved(id, 1)
     show(isDone)
     saveQueue.current = saveQueue.current
       .then(async () => {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('checklist_items')
           .update({ is_done: isDone })
           .eq('id', id)
           .select()
           .single()
-        if (!saved(error, 'save the item')) show(!isDone)
+        countUnsaved(id, -1)
+        if (saved(error, 'save the item') && data) {
+          change((b) => ({ ...b, checklistItems: upsert(b.checklistItems, data) }))
+        } else show(!isDone)
       })
       .catch(() => undefined)
   }
@@ -336,7 +374,7 @@ export function useBoard(initial: BoardData) {
   return {
     board,
     isGone,
-    isConnected,
+    status: isOffline ? 'Offline' : isConnected ? 'Live' : 'Connecting…',
     error,
     dismissError: () => setError(null),
     renameBoard,

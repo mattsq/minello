@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import Workspace from '@/components/Boards/Workspace'
+import KeepSavedBoards from '@/components/Offline/KeepSavedBoards'
 import { fetchProfile, fetchWorkspaces } from '@/lib/db/queries'
 import { displayName } from '@/lib/people'
 import { createClient } from '@/lib/supabase/server'
@@ -29,6 +30,7 @@ export default async function BoardsPage() {
           <Link href="/app/profile">Choose your name</Link>
         </p>
       )}
+      <KeepSavedBoards ids={workspaces.flatMap(({ boards }) => boards.map(({ id }) => id))} />
       {workspaces.map((workspace) => (
         <Workspace key={workspace.id} workspace={workspace} userId={userId} />
       ))}

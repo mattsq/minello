@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useReadOnly } from '@/lib/hooks/useReadOnly'
 
 interface EditableTitleProps {
   as: 'h1' | 'h2'
@@ -12,6 +13,7 @@ interface EditableTitleProps {
 
 /** A heading that turns into a text field when pressed. */
 export default function EditableTitle({ as: Heading, value, label, onSave }: EditableTitleProps) {
+  const isReadOnly = useReadOnly()
   const [draft, setDraft] = useState<string | null>(null)
 
   async function save() {
@@ -43,6 +45,8 @@ export default function EditableTitle({ as: Heading, value, label, onSave }: Edi
       </form>
     )
   }
+
+  if (isReadOnly) return <Heading className="title">{value}</Heading>
 
   return (
     <Heading className="title">

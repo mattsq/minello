@@ -24,7 +24,7 @@ export default function SortableCard({ card, members, checklist, onSetDone, onOp
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: card.id })
+  } = useSortable({ id: card.id, disabled: isReadOnly })
   const { onKeyDown: onDragKey, ...pointerListeners } = listeners ?? {}
 
   return (
@@ -50,6 +50,9 @@ export default function SortableCard({ card, members, checklist, onSetDone, onOp
         ref={setActivatorNodeRef}
         className="card-body"
         {...attributes}
+        // A card that cannot be dragged can still be opened.
+        aria-disabled={undefined}
+        style={{ cursor: isReadOnly ? 'pointer' : undefined }}
         onClick={onOpen}
         onKeyDown={(event) => {
           // Enter opens the card. Space picks it up, which dnd-kit handles.
