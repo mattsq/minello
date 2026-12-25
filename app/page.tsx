@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 
 export default function HomePage() {
-  redirect('/login')
+  // proxy.ts sends anyone who is not logged in on to /login
+  redirect('/app/boards')
 }

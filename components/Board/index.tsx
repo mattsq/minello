@@ -1,245 +1,201 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import type { Board as BoardType, List, Card } from '@/lib/db/types'
-import Lists from '@/components/Lists'
-import CardEditModal from '@/components/CardEditModal'
-import { DndContext, DragEndEvent, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
-import { between } from '@/lib/positions'
-import { updateCardPosition } from '@/app/app/board/[boardId]/actions'
-import { useRealtimeBoard } from '@/lib/hooks/useRealtimeBoard'
-import ConnectionStatus from '@/components/ConnectionStatus'
+import { useMemo, useState } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  closestCorners,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type Active,
+  type CollisionDetection,
+  type Over,
+} from '@dnd-kit/core'
+import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+import AddForm from '@/components/AddForm'
+import CardDialog from '@/components/Cards/CardDialog'
+import CardFace from '@/components/Cards/CardFace'
+import EditableTitle from '@/components/EditableTitle'
+import ListColumn from '@/components/Lists/ListColumn'
+import NoAccess from '@/components/NoAccess'
+import type { BoardData, Card } from '@/lib/db/types'
+import { useBoard } from '@/lib/hooks/useBoard'
+import { byPosition } from '@/lib/positions'
 
-interface BoardProps {
-  boardData: {
-    board: BoardType
-    lists: List[]
-    cards: Card[]
-  }
+/** The card being dragged, and where it would go in another list. */
+interface Drag {
+  cardId: string
+  target: { listId: string; index: number } | null
 }
 
-export default function Board({ boardData }: BoardProps) {
-  const { board, lists: initialLists, cards: initialCards } = boardData
+export default function Board({ initialBoard }: { initialBoard: BoardData }) {
+  const { board, isGone, isConnected, error, dismissError, ...actions } = useBoard(initialBoard)
+  const [openCardId, setOpenCardId] = useState<string | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
 
-  // Use realtime hook instead of plain useState
-  const { lists, cards, setLists, setCards, isConnected } = useRealtimeBoard({
-    boardId: board.id,
-    initialLists,
-    initialCards,
-  })
-
-  const [selectedCard, setSelectedCard] = useState<Card | null>(null)
-  const [activeCard, setActiveCard] = useState<Card | null>(null)
-
-  // Configure sensors for drag and drop
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8, // Require 8px movement before drag starts (prevents accidental drags)
-      },
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    // Press and hold to drag, so that a swipe still scrolls.
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      // Enter is left out of "start" because it opens the card.
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
     })
   )
 
-  // Close modal if selected card is deleted, or update it if changed
-  useEffect(() => {
-    if (selectedCard) {
-      const currentCard = cards.find(c => c.id === selectedCard.id)
-      if (!currentCard) {
-        // Card was deleted, close modal
-        setSelectedCard(null)
-      } else if (currentCard.updated_at !== selectedCard.updated_at) {
-        // Card was updated by someone else, update the modal data
-        setSelectedCard(currentCard)
-      }
+  const lists = useMemo(() => [...board.lists].sort(byPosition), [board.lists])
+  const draggedCard = board.cards.find((card) => card.id === drag?.cardId)
+
+  // The cards of each list in order, with a dragged card shown in the list it is over.
+  const columns = useMemo(() => {
+    const byList = new Map<string, Card[]>(lists.map((list) => [list.id, []]))
+    for (const card of [...board.cards].sort(byPosition)) byList.get(card.list_id)?.push(card)
+
+    const target = drag?.target
+    if (target && draggedCard && byList.has(target.listId)) {
+      const from = byList.get(draggedCard.list_id)
+      from?.splice(from.indexOf(draggedCard), 1)
+      byList.get(target.listId)!.splice(target.index, 0, draggedCard)
     }
-  }, [cards, selectedCard])
+    return byList
+  }, [lists, board.cards, drag, draggedCard])
 
-  // Group cards by list_id for easy access
-  const cardsByListId = cards.reduce((acc, card) => {
-    if (!acc[card.list_id]) {
-      acc[card.list_id] = []
-    }
-    acc[card.list_id].push(card)
-    return acc
-  }, {} as Record<string, Card[]>)
+  const listIdOf = (id: string) =>
+    columns.has(id)
+      ? id
+      : lists.find((list) => columns.get(list.id)!.some((card) => card.id === id))?.id
 
-  const handleListCreated = (newList: List) => {
-    setLists([...lists, newList])
+  // Prefer the card under the pointer, then the nearest card in the list under it.
+  const detectCollisions: CollisionDetection = (args) => {
+    const under = pointerWithin(args)
+    if (under.length === 0) return closestCorners(args)
+    const cards = under.filter(({ id }) => !columns.has(String(id)))
+    if (cards.length > 0) return cards
+
+    const inList = columns.get(String(under[0].id)) ?? []
+    const nearest = closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter(({ id }) =>
+        inList.some((card) => card.id === id)
+      ),
+    })
+    return nearest.length > 0 ? nearest : under
   }
 
-  const handleCardCreated = (newCard: Card) => {
-    setCards([...cards, newCard])
-  }
-
-  const handleCardClick = (card: Card) => {
-    setSelectedCard(card)
-  }
-
-  const handleCardSave = (updatedCard: Card) => {
-    setCards(cards.map(c => c.id === updatedCard.id ? updatedCard : c))
-  }
-
-  const handleModalClose = () => {
-    setSelectedCard(null)
-  }
-
-  const handleDragStart = (event: DragEndEvent) => {
-    const { active } = event
-    const draggedCard = cards.find(c => c.id === active.id)
-    if (draggedCard) {
-      setActiveCard(draggedCard)
-    }
-  }
-
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event
-    setActiveCard(null)
-
+  function handleDragOver({ active, over }: { active: Active; over: Over | null }) {
     if (!over) return
+    const cardId = String(active.id)
+    const overId = String(over.id)
+    const listId = listIdOf(overId)
+    // Within one list, the sortable context previews the new order by itself.
+    if (!listId || listId === listIdOf(cardId)) return
 
-    const cardId = active.id as string
-    const overId = over.id as string
-
-    // Find the dragged card
-    const draggedCard = cards.find(c => c.id === cardId)
-    if (!draggedCard) return
-
-    // Determine if we're dropping over a list or another card
-    const targetList = lists.find(l => l.id === overId)
-    const targetCard = cards.find(c => c.id === overId)
-
-    let newListId: string
-    let newPosition: number
-
-    if (targetList) {
-      // Dropped directly on a list (empty list or at the end)
-      newListId = targetList.id
-      const listCards = cards.filter(c => c.list_id === newListId && c.id !== cardId)
-      const lastPosition = listCards.length > 0
-        ? Math.max(...listCards.map(c => c.position))
-        : 0
-      newPosition = between(lastPosition, null)
-    } else if (targetCard) {
-      // Dropped on another card
-      newListId = targetCard.list_id
-      const listCards = cards
-        .filter(c => c.list_id === newListId && c.id !== cardId)
-        .sort((a, b) => a.position - b.position)
-
-      const targetIndex = listCards.findIndex(c => c.id === targetCard.id)
-
-      if (targetIndex === -1) {
-        // Target card not found, place at end
-        const lastPosition = listCards.length > 0
-          ? Math.max(...listCards.map(c => c.position))
-          : 0
-        newPosition = between(lastPosition, null)
-      } else {
-        // Insert before the target card
-        const prevCard = targetIndex > 0 ? listCards[targetIndex - 1] : null
-        const prevPosition = prevCard ? prevCard.position : null
-        const nextPosition = targetCard.position
-        newPosition = between(prevPosition, nextPosition)
-      }
-    } else {
-      return
-    }
-
-    // Optimistic update
-    const updatedCard = {
-      ...draggedCard,
-      list_id: newListId,
-      position: newPosition,
-    }
-    setCards(cards.map(c => c.id === cardId ? updatedCard : c))
-
-    // Persist to server
-    try {
-      await updateCardPosition(cardId, newListId, newPosition, board.id)
-    } catch (error) {
-      console.error('Failed to update card position:', error)
-      // Revert optimistic update on error
-      setCards(cards)
-      alert('Failed to update card position')
-    }
+    const cards = columns.get(listId)!
+    const overIndex = cards.findIndex((card) => card.id === overId)
+    const top = active.rect.current.translated?.top ?? 0
+    const isBelow = top > over.rect.top + over.rect.height / 2
+    const index = overIndex === -1 ? cards.length : overIndex + (isBelow ? 1 : 0)
+    setDrag({ cardId, target: { listId, index } })
   }
+
+  function handleDragEnd({ active, over }: { active: Active; over: Over | null }) {
+    setDrag(null)
+    const cardId = String(active.id)
+    const listId = listIdOf(cardId)
+    const card = board.cards.find(({ id }) => id === cardId)
+    if (!over || !listId || !card) return
+
+    const before = columns.get(listId)!.map(({ id }) => id)
+    const from = before.indexOf(cardId)
+    const to = before.indexOf(String(over.id))
+    const after = to === -1 ? before : arrayMove(before, from, to)
+    if (listId === card.list_id && after.indexOf(cardId) === from) return
+
+    void actions.moveCard(cardId, listId, after[after.indexOf(cardId) + 1] ?? null)
+  }
+
+  function deleteList(id: string, name: string) {
+    const count = columns.get(id)?.length ?? 0
+    const cards = count === 1 ? ' and its card' : count > 1 ? ` and its ${count} cards` : ''
+    if (window.confirm(`Delete the list "${name}"${cards}?`)) void actions.deleteList(id)
+  }
+
+  if (isGone) return <NoAccess />
 
   return (
-    <DndContext
-      sensors={sensors}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-    >
-      <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        {/* Board header */}
-        <div style={{
-          padding: '1rem 2rem',
-          borderBottom: '1px solid #e5e7eb',
-          backgroundColor: '#fff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between'
-        }}>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>
-            {board.name}
-          </h1>
-          <ConnectionStatus isConnected={isConnected} />
-        </div>
-
-        {/* Board content - horizontal scrolling lists */}
-        <div style={{
-          flex: 1,
-          overflow: 'auto',
-          padding: '1rem',
-          backgroundColor: '#f3f4f6'
-        }}>
-          <Lists
-            boardId={board.id}
-            lists={lists}
-            cardsByListId={cardsByListId}
-            onListCreated={handleListCreated}
-            onCardCreated={handleCardCreated}
-            onCardClick={handleCardClick}
-          />
-        </div>
-
-        {/* Card edit modal */}
-        {selectedCard && (
-          <CardEditModal
-            card={selectedCard}
-            boardId={board.id}
-            onClose={handleModalClose}
-            onSave={handleCardSave}
-          />
-        )}
+    <div className="board">
+      <div className="board-header">
+        <EditableTitle as="h1" label="Board" value={board.name} onSave={actions.renameBoard} />
+        <span className="status" data-connected={isConnected} role="status">
+          {isConnected ? 'Live' : 'Connecting…'}
+        </span>
       </div>
 
-      {/* Drag overlay - shows the dragged card while dragging */}
-      <DragOverlay>
-        {activeCard ? (
-          <div style={{
-            backgroundColor: '#fff',
-            border: '1px solid #e5e7eb',
-            borderRadius: '4px',
-            padding: '0.5rem',
-            fontSize: '0.875rem',
-            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-            minWidth: '250px',
-            opacity: 0.9,
-          }}>
-            <div style={{ fontWeight: '500' }}>{activeCard.title}</div>
-            {activeCard.description && (
-              <div style={{
-                fontSize: '0.75rem',
-                color: '#6b7280',
-                marginTop: '0.25rem'
-              }}>
-                {activeCard.description}
-              </div>
-            )}
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+      {error && (
+        <p className="notice error board-error" role="alert">
+          {error}
+          <button type="button" className="quiet" aria-label="Dismiss" onClick={dismissError}>
+            ×
+          </button>
+        </p>
+      )}
+
+      <DndContext
+        id="board"
+        sensors={sensors}
+        collisionDetection={detectCollisions}
+        onDragStart={({ active }) => setDrag({ cardId: String(active.id), target: null })}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => setDrag(null)}
+      >
+        <div className="lists">
+          {lists.map((list) => (
+            <ListColumn
+              key={list.id}
+              list={list}
+              cards={columns.get(list.id)!}
+              members={board.members}
+              onRename={(name) => actions.renameList(list.id, name)}
+              onDelete={() => deleteList(list.id, list.name)}
+              onAddCard={(title) => actions.addCard(list.id, title)}
+              onOpenCard={setOpenCardId}
+            />
+          ))}
+          <AddForm
+            prompt="Add a list"
+            label="List name"
+            className="list new-list"
+            onAdd={actions.addList}
+          />
+        </div>
+        <DragOverlay>
+          {draggedCard && (
+            <div className="card overlay">
+              <CardFace card={draggedCard} members={board.members} />
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+
+      {openCardId && (
+        <CardDialog
+          key={openCardId}
+          card={board.cards.find((card) => card.id === openCardId)}
+          lists={lists}
+          members={board.members}
+          error={error}
+          onSave={(edits) => actions.saveCard(openCardId, edits)}
+          onDelete={() => actions.deleteCard(openCardId)}
+          onClose={() => setOpenCardId(null)}
+        />
+      )}
+    </div>
   )
 }

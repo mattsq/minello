@@ -1,59 +1,30 @@
-/**
- * Database types matching Supabase schema
- */
+import type { Database } from './database.types'
 
-export interface Workspace {
+type Tables = Database['public']['Tables']
+
+export type List = Tables['lists']['Row']
+export type Card = Tables['cards']['Row']
+export type CardEdits = Pick<Card, 'title' | 'description' | 'due_on' | 'assignee_id' | 'list_id'>
+
+export interface Member {
   id: string
-  name: string
-  created_by: string
-  created_at: string
-}
-
-export interface WorkspaceMember {
-  workspace_id: string
-  user_id: string
+  email: string
   role: string
-  created_at: string
 }
 
-export interface Board {
+export interface BoardData {
   id: string
-  workspace_id: string
   name: string
-  created_by: string
-  created_at: string
-}
-
-export interface List {
-  id: string
-  board_id: string
-  name: string
-  position: number
-  created_by: string
-  created_at: string
-}
-
-export interface Card {
-  id: string
-  list_id: string
-  title: string
-  description: string | null
-  due_at: string | null
-  assignee_id: string | null
-  position: number
-  created_by: string
-  updated_at: string
-  created_at: string
-}
-
-/**
- * Extended types with relationships
- */
-
-export interface ListWithCards extends List {
+  workspaceName: string
+  members: Member[]
+  lists: List[]
   cards: Card[]
 }
 
-export interface BoardWithLists extends Board {
-  lists: ListWithCards[]
+export interface WorkspaceData {
+  id: string
+  name: string
+  members: Member[]
+  invites: { id: string; email: string }[]
+  boards: { id: string; name: string }[]
 }

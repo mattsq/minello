@@ -1,51 +1,34 @@
 'use client'
 
-import { createClient } from '@/lib/supabase/client'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useEffect } from 'react'
+import { createClient } from '@/lib/supabase/client'
 
-interface HeaderProps {
-  userEmail: string
-}
-
-export default function Header({ userEmail }: HeaderProps) {
+export default function Header({ email }: { email: string }) {
   const router = useRouter()
-  const supabase = createClient()
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut()
-    router.push('/login')
-    router.refresh()
-  }
+  // Also covers signing out in another tab, and a session that can no longer be renewed.
+  useEffect(() => {
+    const { data } = createClient().auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        router.replace('/login')
+        router.refresh()
+      }
+    })
+    return () => data.subscription.unsubscribe()
+  }, [router])
 
   return (
-    <header
-      style={{
-        backgroundColor: '#000',
-        color: '#fff',
-        padding: '1rem 2rem',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-      }}
-    >
-      <h1 style={{ fontSize: '1.5rem', margin: 0 }}>FamilyBoard</h1>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-        <span data-testid="user-email">{userEmail}</span>
-        <button
-          onClick={handleLogout}
-          data-testid="logout-button"
-          style={{
-            backgroundColor: '#fff',
-            color: '#000',
-            border: 'none',
-            padding: '0.5rem 1rem',
-            borderRadius: '4px',
-            cursor: 'pointer',
-          }}
-        >
-          Logout
-        </button>
-      </div>
+    <header className="header">
+      <Link href="/app/boards">FamilyBoard</Link>
+      <span className="header-email" data-testid="user-email">
+        {email}
+      </span>
+      {/* "local" signs out this device only */}
+      <button type="button" onClick={() => createClient().auth.signOut({ scope: 'local' })}>
+        Log out
+      </button>
     </header>
   )
 }

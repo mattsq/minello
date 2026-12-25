@@ -1,12 +1,11 @@
 {
-  "name": "FamilyBoard Task Pack",
+  "name": "FamilyBoard",
   "short_name": "FamilyBoard",
   "description": "A family task board app for managing tasks together",
-  "start_url": "/",
+  "start_url": "/app/boards",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#3b82f6",
-  "orientation": "portrait",
+  "theme_color": "#111827",
   "icons": [
     {
       "src": "/icons/icon-192x192.png",
@@ -20,5 +19,6 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "id": "/"
 }
