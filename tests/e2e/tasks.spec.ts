@@ -76,6 +76,8 @@ test('a task opens its card on the board', async ({ person }) => {
   // With unsaved edits, it asks first
   await page.getByRole('link', { name: 'Card' }).click()
   await dialog.getByLabel('Description').fill('A long thought')
+  // Typing adds a step for Back a moment later, which nobody is quick enough to beat
+  await expect.poll(() => page.evaluate(() => window.history.state?.openedCard)).toBe(true)
   const asked = page.waitForEvent('dialog')
   const wentBack = back()
   await (await asked).dismiss()

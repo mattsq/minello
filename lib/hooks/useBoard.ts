@@ -41,8 +41,9 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
 
   // Goes up with every change, so refresh() can tell that what it fetched is out of date.
   const changeCount = useRef(0)
-  // Items that we have moved or ticked off on screen only, with the number of saves waiting.
-  const unsaved = useRef(new Map<string, number>())
+  // Cards and checklist items that we have moved or ticked off on screen only: how many saves
+  // are waiting, and the item as the database last had it, to go back to when they fail.
+  const unsaved = useRef(new Map<string, { count: number; confirmed: Card | ChecklistItem }>())
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   // The number of list moves that are on screen but not saved yet.
   const unsavedListMoves = useRef(0)
@@ -333,10 +334,25 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
     return listId ? moveCard(id, listId, null) : true
   }
 
-  function countUnsaved(id: string, difference: 1 | -1) {
-    const count = (unsaved.current.get(id) ?? 0) + difference
-    if (count > 0) unsaved.current.set(id, count)
-    else unsaved.current.delete(id)
+  function startSaving(item: Card | ChecklistItem) {
+    const waiting = unsaved.current.get(item.id)
+    unsaved.current.set(item.id, {
+      count: (waiting?.count ?? 0) + 1,
+      // While a save is waiting, what is on screen is not what the database has.
+      confirmed: waiting?.confirmed ?? item,
+    })
+  }
+
+  /** Takes the new row if the save worked. Returns whether other saves are still waiting. */
+  function finishSaving(id: string, row: Card | ChecklistItem | null): boolean {
+    const waiting = unsaved.current.get(id)
+    if (!waiting || waiting.count === 1) {
+      unsaved.current.delete(id)
+      return false
+    }
+    const { count, confirmed } = waiting
+    unsaved.current.set(id, { count: count - 1, confirmed: row ?? confirmed })
+    return true
   }
 
   /** Shows a change to a card at once, then saves it. Puts the card back if that fails. */
@@ -346,8 +362,8 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
     update: (card: Card, board: BoardData) => Card,
     request: () => PromiseLike<{ data: Card | null; error: { message: string } | null }>
   ): Promise<boolean> {
-    const original = board.cards.find((card) => card.id === id)
-    countUnsaved(id, 1)
+    const current = board.cards.find((card) => card.id === id)
+    if (current) startSaving(current)
     change((b) => ({
       ...b,
       cards: b.cards.map((card) => (card.id === id ? update(card, b) : card)),
@@ -357,16 +373,19 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
     const save = saveQueue.current.then(async () => {
       const { data, error } = await request()
       if (saved(error, action) && data) {
-        countUnsaved(id, -1)
+        finishSaving(id, data)
         change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
         return true
       }
       // Put the card back the way the database has it.
       const lookup = await supabase.from('cards').select().eq('id', id).maybeSingle()
-      // Without a connection we cannot ask, so put it back the way it was on screen.
-      const actual = lookup.error ? original : lookup.data
+      // Without a connection we cannot ask, so go by what the database last told us.
+      const actual = lookup.error
+        ? (unsaved.current.get(id)?.confirmed as Card | undefined)
+        : lookup.data
       // Not before the lookup, or the failed change could end up in the saved copy meanwhile.
-      countUnsaved(id, -1)
+      // With another save waiting, that one settles how the card looks when it finishes.
+      if (finishSaving(id, actual ?? null)) return false
       change((b) => ({
         ...b,
         cards: actual ? upsert(b.cards, actual) : b.cards.filter((card) => card.id !== id),
@@ -420,15 +439,15 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
 
   /** Shown at once, then saved. */
   function setChecklistItemDone(id: string, isDone: boolean) {
-    const show = (is_done: boolean) =>
+    const item = board.checklistItems.find((candidate) => candidate.id === id)
+    if (!item) return
+    const show = (shown: ChecklistItem) =>
       change((b) => ({
         ...b,
-        checklistItems: b.checklistItems.map((item) =>
-          item.id === id ? { ...item, is_done } : item
-        ),
+        checklistItems: b.checklistItems.map((other) => (other.id === id ? shown : other)),
       }))
-    countUnsaved(id, 1)
-    show(isDone)
+    startSaving(item)
+    show({ ...item, is_done: isDone })
     saveQueue.current = saveQueue.current
       .then(async () => {
         const { data, error } = await supabase
@@ -437,10 +456,12 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
           .eq('id', id)
           .select()
           .single()
-        countUnsaved(id, -1)
-        if (saved(error, 'save the item') && data) {
-          change((b) => ({ ...b, checklistItems: upsert(b.checklistItems, data) }))
-        } else show(!isDone)
+        const isSaved = saved(error, 'save the item')
+        const confirmed = unsaved.current.get(id)?.confirmed as ChecklistItem | undefined
+        // With another save waiting, that one settles how the item looks when it finishes.
+        if (finishSaving(id, isSaved ? data : null)) return
+        const row = isSaved ? data : confirmed
+        if (row) show(row)
       })
       .catch(() => undefined)
   }

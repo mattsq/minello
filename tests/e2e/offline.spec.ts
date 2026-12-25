@@ -80,6 +80,7 @@ test('an edit begun before the connection dropped can be saved afterwards', asyn
 
   await page.context().setOffline(false)
   await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden() // until then, reloading would ask about the edits
   await expectSavedCards(page, board.lists['To do'], ['A, edited'])
 })
 

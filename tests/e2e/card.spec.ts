@@ -69,6 +69,37 @@ test('a checklist can be filled in, ticked off and trimmed', async ({ person }) 
   await expect(page.getByRole('checkbox', { name: 'Milk' })).not.toBeChecked()
 })
 
+test('checklist changes that cannot be saved are not lost or shown as saved', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { 'To do': ['Shopping'] })
+  const card_id = board.cards.Shopping.id
+  must(await owner.db.from('checklist_items').insert({ card_id, text: 'Milk' }).select())
+  const page = await openBoard(owner, board.path)
+  await cardNamed(page, 'Shopping').click()
+
+  // Every request fails, but only after the next step has been taken
+  let fail = () => {}
+  const failing = new Promise<void>((resolve) => (fail = resolve))
+  await page.route('**/rest/v1/checklist_items*', async (route) => {
+    await failing
+    await route.abort()
+  })
+  const milk = page.getByRole('dialog').getByRole('checkbox', { name: 'Milk' })
+  await milk.click()
+  await expect(milk).toBeChecked()
+  await milk.click()
+  await expect(milk).not.toBeChecked()
+  await page.getByLabel('New item').fill('Eggs')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('New item').fill('Bre')
+  fail()
+
+  await expect(page.getByLabel('New item')).toHaveValue('Eggs Bre')
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+  await page.waitForTimeout(500) // for the second tick to fail as well
+  await expect(milk).not.toBeChecked()
+})
+
 test('two people see each other fill in a checklist', async ({ person }) => {
   const [owner, partner] = [await person('owner'), await person('partner')]
   const board = await createBoard(owner, { 'To do': ['Shopping'] })

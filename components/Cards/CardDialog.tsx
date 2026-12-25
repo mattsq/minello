@@ -90,7 +90,7 @@ export default function CardDialog({
     // Cleared first, so that the next item can be typed while this one is saved.
     setNewItem('')
     const isAdded = await checklistActions.onAdd(text)
-    if (!isAdded) setNewItem((typed) => typed || text)
+    if (!isAdded) setNewItem((typed) => [text, typed].filter(Boolean).join(' '))
     return isAdded
   }
 
