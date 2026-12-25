@@ -76,7 +76,7 @@ test('nothing is wider than the screen', async ({ person }) => {
   const board = await createBoard(owner, { 'To do': ['A'] })
   const page = await openBoard(owner, board.path)
 
-  for (const path of [board.path, '/app/boards', '/app/profile']) {
+  for (const path of [board.path, '/app/boards', '/app/tasks', '/app/profile']) {
     await page.goto(path)
     await expect(page.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 })
     const [content, screen] = await page.evaluate(() => [

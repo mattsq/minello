@@ -2,7 +2,7 @@ import Avatar from '@/components/Avatar'
 import type { Card, Member } from '@/lib/db/types'
 
 /** Shows a stored date such as "2026-12-31" without shifting it between time zones. */
-function formatDay(day: string): string {
+export function formatDay(day: string): string {
   return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
