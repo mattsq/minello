@@ -51,29 +51,3 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
-
-  deploy:
-    name: Deploy to Vercel
-    needs: [check, test-e2e]
-    # Pull requests from forks have no access to the secrets
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm add --global vercel@69
-      - run: vercel pull --yes --environment="$TARGET" --token="$VERCEL_TOKEN"
-      - run: vercel build --target="$TARGET" --token="$VERCEL_TOKEN"
-      - run: |
-          url=$(vercel deploy --prebuilt --target="$TARGET" --token="$VERCEL_TOKEN")
-          echo "Deployed to $url" >> "$GITHUB_STEP_SUMMARY"

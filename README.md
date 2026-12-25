@@ -58,8 +58,9 @@ Touch is tested in Chromium's phone emulation. Try a real iPhone before relying 
 
 ## Deploy
 
-CI (`.github/workflows/ci.yml`) runs every check on each pull request, then deploys a
-preview to Vercel. Pushes to `main` deploy to production.
+CI (`.github/workflows/ci.yml`) runs every check on each pull request. Vercel's GitHub
+integration deploys separately: a preview for each pull request, and production for each
+push to `main`. It does not wait for the checks, so merge only when they pass.
 
 ### Supabase
 
@@ -75,7 +76,5 @@ preview to Vercel. Pushes to `main` deploy to production.
 
 ### Vercel
 
-1. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the project's
-   environment variables. The app does not use the service role key, so do not add it.
-2. Add `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` to the GitHub repository's
-   Actions secrets. The last two are in `.vercel/project.json` after `vercel link`.
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the project's
+environment variables. The app does not use the service role key, so remove it if it is there.
