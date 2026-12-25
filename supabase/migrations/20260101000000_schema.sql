@@ -8,10 +8,12 @@
 -- Tables
 -- ============================================================================
 
--- Public copy of the parts of auth.users that the app shows to fellow members.
+-- What fellow members see of a person. The email address is a copy of the one in
+-- auth.users. The name is null until the person chooses one.
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
-  email text not null
+  email text not null,
+  name text check (name = btrim(name) and char_length(name) between 1 and 50)
 );
 
 create table public.workspaces (
@@ -247,6 +249,11 @@ create policy "Read your own profile and those of fellow members"
   on public.profiles for select to authenticated
   using (id = (select auth.uid()) or public.shares_workspace_with(id));
 
+create policy "Choose your own name"
+  on public.profiles for update to authenticated
+  using (id = (select auth.uid()))
+  with check (id = (select auth.uid()));
+
 create policy "Members read their workspaces"
   on public.workspaces for select to authenticated
   using (public.is_workspace_member(id));
@@ -362,7 +369,7 @@ grant select on all tables in schema public to authenticated;
 grant insert, delete on public.boards, public.lists, public.cards, public.checklist_items,
   public.workspace_invites to authenticated;
 grant delete on public.workspace_members to authenticated;
-grant update (name) on public.workspaces, public.boards to authenticated;
+grant update (name) on public.profiles, public.workspaces, public.boards to authenticated;
 grant update (name, position) on public.lists to authenticated;
 grant update (title, description, due_on, assignee_id, is_done, list_id, position) on public.cards
   to authenticated;

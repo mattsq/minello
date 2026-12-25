@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Avatar from '@/components/Avatar'
 import type { WorkspaceData } from '@/lib/db/types'
 import { createClient } from '@/lib/supabase/client'
 
@@ -59,16 +60,18 @@ export default function Members({ workspace, userId, isOwner, run }: MembersProp
       <ul>
         {workspace.members.map((member) => (
           <li key={member.id} data-testid="member">
-            <span className="member-email">
-              {member.email}
+            <Avatar member={member} />
+            <span className="member-name">
+              {member.name}
               {member.id === userId && ' (you)'}
+              <span className="member-email">{member.email}</span>
             </span>
             {member.role === 'owner' && <span className="badge">Owner</span>}
             {isOwner && member.id !== userId && (
               <button
                 type="button"
                 onClick={() =>
-                  removeMember(member.id, `Remove ${member.email} from "${workspace.name}"?`)
+                  removeMember(member.id, `Remove ${member.name} from "${workspace.name}"?`)
                 }
               >
                 Remove
@@ -88,7 +91,7 @@ export default function Members({ workspace, userId, isOwner, run }: MembersProp
         ))}
         {workspace.invites.map((pending) => (
           <li key={pending.id} data-testid="invite">
-            <span className="member-email">{pending.email}</span>
+            <span className="member-name">{pending.email}</span>
             <span className="badge">Invited</span>
             <button
               type="button"

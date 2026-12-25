@@ -117,14 +117,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "email": string,"id": string
+                    "email": string,"id": string,"name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "email": string,"id": string
+                    "email": string,"id": string,"name"?: string | null
                   }
                   Update: {
-                    "email"?: string,"id"?: string
+                    "email"?: string,"id"?: string,"name"?: string | null
                   }
                   Relationships: [
                     

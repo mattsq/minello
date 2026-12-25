@@ -9,7 +9,11 @@ export type CardEdits = Pick<Card, 'title' | 'description' | 'due_on' | 'assigne
 
 export interface Member {
   id: string
+  /** The name they chose, or the start of their email address until they choose one. */
+  name: string
   email: string
+  /** Background colour of their initial, different for each member of a workspace. */
+  color: string
   role: string
 }
 

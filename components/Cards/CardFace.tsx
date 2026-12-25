@@ -1,3 +1,4 @@
+import Avatar from '@/components/Avatar'
 import type { Card, ChecklistItem, Member } from '@/lib/db/types'
 import DueDate from './DueDate'
 
@@ -21,7 +22,12 @@ export default function CardFace({ card, members, checklist = [] }: CardFaceProp
               {checklist.filter((item) => item.is_done).length}/{checklist.length} done
             </span>
           )}
-          {assignee && <span title={assignee.email}>{assignee.email.split('@')[0]}</span>}
+          {assignee && (
+            <span className="person" title={assignee.email}>
+              <Avatar member={assignee} />
+              <span className="person-name">{assignee.name}</span>
+            </span>
+          )}
         </div>
       )}
     </>

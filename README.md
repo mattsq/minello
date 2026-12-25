@@ -7,6 +7,7 @@ it is built with Next.js and Supabase.
 - Tick cards off, and hide the finished ones
 - Drag cards with a mouse, a finger (press and hold) or the keyboard (Space, then arrows)
 - Changes by other people appear live
+- Everyone chooses the name that the others see
 - Log in with an emailed link or code, with no passwords
 - Invite people by email address; each workspace is private to its members
 
@@ -52,6 +53,7 @@ running, they use it.
 | `card.spec.ts` | Finished cards, checklists, links, the Back button |
 | `drag.spec.ts` | Dragging with a mouse and the keyboard |
 | `phone.spec.ts` | Dragging and scrolling by touch, fitting a small screen |
+| `profile.spec.ts` | Names and the coloured initials on cards |
 | `workspaces.spec.ts` | Invites, members, several workspaces |
 | `security.spec.ts` | Database access rules, tested directly against the API |
 | `pwa.spec.ts` | Manifest and icons |
