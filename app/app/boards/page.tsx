@@ -1,4 +1,5 @@
 import Workspace from '@/components/Boards/Workspace'
+import KeepSavedBoards from '@/components/Offline/KeepSavedBoards'
 import { fetchWorkspaces } from '@/lib/db/queries'
 import { createClient } from '@/lib/supabase/server'
 
@@ -17,6 +18,7 @@ export default async function BoardsPage() {
   return (
     <div className="page">
       <h1>My boards</h1>
+      <KeepSavedBoards ids={workspaces.flatMap(({ boards }) => boards.map(({ id }) => id))} />
       {workspaces.map((workspace) => (
         <Workspace key={workspace.id} workspace={workspace} userId={data?.claims.sub ?? ''} />
       ))}

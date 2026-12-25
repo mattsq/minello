@@ -6,6 +6,10 @@ import { createClient } from '@/lib/supabase/client'
 import { fetchBoard } from '@/lib/db/queries'
 import type { BoardData, Card, CardEdits, List } from '@/lib/db/types'
 import { endPosition, positionBefore } from '@/lib/positions'
+import { saveBoard } from '@/lib/savedBoards'
+import { useOnline } from './useOnline'
+
+const RETRY_MS = 10_000
 
 type Change<Row extends { [key: string]: unknown }> = RealtimePostgresChangesPayload<Row>
 
@@ -21,12 +25,18 @@ function upsert<T extends { id: string }>(items: T[], item: T): T[] {
  *
  * Our own changes also come back through Realtime. That is harmless, because applying
  * the same row twice changes nothing, so events are never skipped.
+ *
+ * With `isSavedCopy`, it only holds the copy, and leaves the network alone.
  */
-export function useBoard(initial: BoardData) {
+export function useBoard(initial: BoardData, isSavedCopy = false) {
   const [supabase] = useState(createClient)
   const [board, setBoard] = useState(initial)
   const [isGone, setIsGone] = useState(false)
   const [isConnected, setIsConnected] = useState(false)
+  // Whether the last attempt to load the board got an answer.
+  const [isReachable, setIsReachable] = useState(true)
+  const isOnline = useOnline()
+  const isOffline = isSavedCopy || !isOnline || !isReachable
   const [error, setError] = useState<string | null>(null)
 
   // Goes up with every change, so refresh() can tell that what it fetched is out of date.
@@ -58,6 +68,7 @@ export function useBoard(initial: BoardData) {
       for (let attempt = 0; attempt < 5; attempt++) {
         const countBefore = changeCount.current
         const fresh = await fetchBoard(supabase, boardId)
+        setIsReachable(true)
         if (!fresh) {
           setIsGone(true)
           return
@@ -74,11 +85,23 @@ export function useBoard(initial: BoardData) {
       }
     } catch (cause) {
       console.error(cause)
-      setError('Could not refresh the board. Check your connection.')
+      setIsReachable(false)
     }
   }, [supabase, boardId, mergeCard])
 
   useEffect(() => {
+    if (isReachable) return
+    const timer = setInterval(refresh, RETRY_MS)
+    return () => clearInterval(timer)
+  }, [isReachable, refresh])
+
+  // Keep a copy on this device, for when there is no connection.
+  useEffect(() => {
+    if (!isOffline && !isGone) saveBoard(board)
+  }, [board, isOffline, isGone])
+
+  useEffect(() => {
+    if (isSavedCopy) return
     const onList = ({ new: row }: Change<List>) => {
       if ('id' in row) change((b) => ({ ...b, lists: upsert(b.lists, row) }))
     }
@@ -116,7 +139,8 @@ export function useBoard(initial: BoardData) {
       .subscribe((status) => {
         setIsConnected(status === 'SUBSCRIBED')
         // Catch up on anything that happened before we were listening.
-        if (status === 'SUBSCRIBED') void refresh()
+        // After a failure, find out whether the server can be reached at all.
+        if (status !== 'CLOSED') void refresh()
       })
 
     // Phones suspend the connection in the background without always reporting it.
@@ -124,12 +148,14 @@ export function useBoard(initial: BoardData) {
       if (document.visibilityState === 'visible') void refresh()
     }
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', refresh)
 
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', refresh)
       void supabase.removeChannel(channel)
     }
-  }, [supabase, boardId, change, mergeCard, refresh])
+  }, [supabase, boardId, isSavedCopy, change, mergeCard, refresh])
 
   /** Reports a failed save. Returns whether the save worked. */
   function saved(problem: { message: string } | null, action: string): boolean {
@@ -139,6 +165,7 @@ export function useBoard(initial: BoardData) {
     }
     console.error(`Could not ${action}:`, problem)
     setError(`Could not ${action}. Please try again.`)
+    void refresh() // Shows "Offline" if the connection is the reason.
     return false
   }
 
@@ -216,6 +243,7 @@ export function useBoard(initial: BoardData) {
   /** Moves a card before another card, or to the end of the list. Shown at once, then saved. */
   async function moveCard(id: string, listId: string, beforeId: string | null) {
     const waiting = unsavedMoves.current
+    const original = board.cards.find((card) => card.id === id)
     waiting.set(id, (waiting.get(id) ?? 0) + 1)
     change((b) => {
       const others = b.cards.filter((card) => card.list_id === listId && card.id !== id)
@@ -244,7 +272,9 @@ export function useBoard(initial: BoardData) {
         return true
       }
       // Put the card back where the database says it is.
-      const { data: actual } = await supabase.from('cards').select().eq('id', id).maybeSingle()
+      const lookup = await supabase.from('cards').select().eq('id', id).maybeSingle()
+      // Without a connection we cannot ask, so put it back where it was on screen.
+      const actual = lookup.error ? original : lookup.data
       change((b) => ({
         ...b,
         cards: actual ? upsert(b.cards, actual) : b.cards.filter((card) => card.id !== id),
@@ -261,7 +291,7 @@ export function useBoard(initial: BoardData) {
   return {
     board,
     isGone,
-    isConnected,
+    status: isOffline ? 'Offline' : isConnected ? 'Live' : 'Connecting…',
     error,
     dismissError: () => setError(null),
     renameBoard,

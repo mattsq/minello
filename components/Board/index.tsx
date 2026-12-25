@@ -25,6 +25,7 @@ import ListColumn from '@/components/Lists/ListColumn'
 import NoAccess from '@/components/NoAccess'
 import type { BoardData, Card } from '@/lib/db/types'
 import { useBoard } from '@/lib/hooks/useBoard'
+import { ReadOnlyContext } from '@/lib/hooks/useReadOnly'
 import { byPosition } from '@/lib/positions'
 
 /** The card being dragged, and where it would go in another list. */
@@ -33,8 +34,30 @@ interface Drag {
   target: { listId: string; index: number } | null
 }
 
-export default function Board({ initialBoard }: { initialBoard: BoardData }) {
-  const { board, isGone, isConnected, error, dismissError, ...actions } = useBoard(initialBoard)
+/** When a saved copy was made, such as "25 December at 14:05". */
+function formatMoment(time: number): string {
+  return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' }).format(time)
+}
+
+interface BoardProps {
+  initialBoard: BoardData
+  /** Set when `initialBoard` is a copy saved on this device: when it was made. */
+  savedAt?: number
+}
+
+export default function Board({ initialBoard, savedAt }: BoardProps) {
+  const state = useBoard(initialBoard, savedAt !== undefined)
+  if (state.isGone) return <NoAccess boardId={initialBoard.id} />
+  return (
+    <ReadOnlyContext value={state.status === 'Offline'}>
+      <BoardView {...state} savedAt={savedAt} />
+    </ReadOnlyContext>
+  )
+}
+
+type BoardViewProps = ReturnType<typeof useBoard> & Pick<BoardProps, 'savedAt'>
+
+function BoardView({ board, status, error, dismissError, savedAt, ...actions }: BoardViewProps) {
   const [openCardId, setOpenCardId] = useState<string | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
 
@@ -126,19 +149,25 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
     if (window.confirm(`Delete the list "${name}"${cards}?`)) void actions.deleteList(id)
   }
 
-  if (isGone) return <NoAccess />
-
   return (
     <div className="board">
       <div className="board-header">
         <EditableTitle as="h1" label="Board" value={board.name} onSave={actions.renameBoard} />
-        <span className="status" data-connected={isConnected} role="status">
-          {isConnected ? 'Live' : 'Connecting…'}
+        <span className="status" data-status={status} role="status">
+          {status}
         </span>
       </div>
 
+      {status === 'Offline' && (
+        <p className="notice board-notice">
+          You are offline.
+          {savedAt !== undefined && ` This is the board as it was on ${formatMoment(savedAt)}.`} You
+          can look, but not change anything until you are connected.
+        </p>
+      )}
+
       {error && (
-        <p className="notice error board-error" role="alert">
+        <p className="notice error board-notice" role="alert">
           {error}
           <button type="button" className="quiet" aria-label="Dismiss" onClick={dismissError}>
             ×

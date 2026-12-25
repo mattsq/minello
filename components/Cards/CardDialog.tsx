@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { Card, CardEdits, List, Member } from '@/lib/db/types'
+import { useReadOnly } from '@/lib/hooks/useReadOnly'
 
 interface CardDialogProps {
   /** The card as it is now, or undefined once somebody has deleted it. */
@@ -27,6 +28,7 @@ export default function CardDialog({
   onDelete,
   onClose,
 }: CardDialogProps) {
+  const isReadOnly = useReadOnly()
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<Draft>({})
   const [isBusy, setIsBusy] = useState(false)
@@ -55,6 +57,9 @@ export default function CardDialog({
   const keys = Object.keys(draft) as (keyof CardEdits)[]
   const edited = keys.filter((key) => draft[key]!.value !== card[key])
   const conflicts = edited.filter((key) => draft[key]!.before !== card[key])
+
+  // If the connection drops during an edit, let people finish it and save it later.
+  const isLocked = isReadOnly && edited.length === 0
 
   function mayClose() {
     return edited.length === 0 || window.confirm('Discard your changes to this card?')
@@ -114,6 +119,13 @@ export default function CardDialog({
             replaces their version with yours.
           </p>
         )}
+        {isReadOnly && (
+          <p className="notice">
+            {isLocked
+              ? 'You are offline, so you cannot change this card.'
+              : 'You are offline. Keep this open, and save when you are connected again.'}
+          </p>
+        )}
         {error && (
           <p className="notice error" role="alert">
             {error}
@@ -125,6 +137,7 @@ export default function CardDialog({
           <input
             required
             maxLength={500}
+            readOnly={isLocked}
             value={value('title')}
             onChange={(event) => edit('title', event.target.value)}
           />
@@ -134,6 +147,7 @@ export default function CardDialog({
           <textarea
             rows={5}
             maxLength={20000}
+            readOnly={isLocked}
             value={value('description') ?? ''}
             onChange={(event) => edit('description', event.target.value || null)}
           />
@@ -143,13 +157,18 @@ export default function CardDialog({
             Due date
             <input
               type="date"
+              disabled={isLocked}
               value={value('due_on') ?? ''}
               onChange={(event) => edit('due_on', event.target.value || null)}
             />
           </label>
           <label>
             List
-            <select value={value('list_id')} onChange={(event) => edit('list_id', event.target.value)}>
+            <select
+              disabled={isLocked}
+              value={value('list_id')}
+              onChange={(event) => edit('list_id', event.target.value)}
+            >
               {lists.map((list) => (
                 <option key={list.id} value={list.id}>
                   {list.name}
@@ -161,6 +180,7 @@ export default function CardDialog({
         <label>
           Assignee
           <select
+            disabled={isLocked}
             value={assigneeId ?? ''}
             onChange={(event) => edit('assignee_id', event.target.value || null)}
           >
@@ -180,7 +200,7 @@ export default function CardDialog({
           <button
             type="submit"
             className="primary"
-            disabled={isBusy || !liveCard || !value('title').trim()}
+            disabled={isBusy || isReadOnly || !liveCard || !value('title').trim()}
           >
             Save
           </button>
@@ -190,9 +210,14 @@ export default function CardDialog({
               if (mayClose()) onClose()
             }}
           >
-            Cancel
+            {isLocked ? 'Close' : 'Cancel'}
           </button>
-          <button type="button" className="danger" disabled={isBusy || !liveCard} onClick={remove}>
+          <button
+            type="button"
+            className="danger"
+            disabled={isBusy || isReadOnly || !liveCard}
+            onClick={remove}
+          >
             Delete
           </button>
         </div>

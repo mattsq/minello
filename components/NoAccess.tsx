@@ -1,6 +1,12 @@
-import Link from 'next/link'
+'use client'
 
-export default function NoAccess() {
+import Link from 'next/link'
+import { useEffect } from 'react'
+import { removeSavedBoard } from '@/lib/savedBoards'
+
+export default function NoAccess({ boardId }: { boardId: string }) {
+  useEffect(() => removeSavedBoard(boardId), [boardId])
+
   return (
     <div className="message-page">
       <h1>You don&apos;t have access</h1>

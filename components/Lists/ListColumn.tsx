@@ -6,6 +6,7 @@ import AddForm from '@/components/AddForm'
 import EditableTitle from '@/components/EditableTitle'
 import SortableCard from '@/components/Cards/SortableCard'
 import type { Card, List, Member } from '@/lib/db/types'
+import { useReadOnly } from '@/lib/hooks/useReadOnly'
 
 interface ListColumnProps {
   list: List
@@ -26,20 +27,23 @@ export default function ListColumn({
   onAddCard,
   onOpenCard,
 }: ListColumnProps) {
+  const isReadOnly = useReadOnly()
   const { setNodeRef } = useDroppable({ id: list.id })
 
   return (
     <section ref={setNodeRef} className="list" aria-label={list.name} data-testid="list">
       <div className="list-header">
         <EditableTitle as="h2" label="List" value={list.name} onSave={onRename} />
-        <button
-          type="button"
-          className="quiet"
-          aria-label={`Delete list ${list.name}`}
-          onClick={onDelete}
-        >
-          ×
-        </button>
+        {!isReadOnly && (
+          <button
+            type="button"
+            className="quiet"
+            aria-label={`Delete list ${list.name}`}
+            onClick={onDelete}
+          >
+            ×
+          </button>
+        )}
       </div>
       <div className="list-cards">
         <SortableContext

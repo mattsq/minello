@@ -12,3 +12,22 @@ test('can be installed', async ({ page, request }) => {
     expect(response.headers()['content-type']).toContain('image/png')
   }
 })
+
+test('follows the device between light and dark', async ({ page }) => {
+  const colours = () =>
+    page.evaluate(() => {
+      const { color, backgroundColor } = getComputedStyle(document.body)
+      return { color, backgroundColor }
+    })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/login')
+  expect(await colours()).toEqual({
+    color: 'rgb(31, 41, 55)',
+    backgroundColor: 'rgb(241, 243, 246)',
+  })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  expect(await colours()).toEqual({
+    color: 'rgb(229, 231, 235)',
+    backgroundColor: 'rgb(13, 18, 27)',
+  })
+})

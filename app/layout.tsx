@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import ServiceWorker from '@/components/Offline/ServiceWorker'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -35,7 +36,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   )
 }

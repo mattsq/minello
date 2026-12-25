@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useReadOnly } from '@/lib/hooks/useReadOnly'
 
 interface AddFormProps {
   /** Text of the button that opens the form, such as "Add a card". */
@@ -23,11 +24,13 @@ export default function AddForm({
   keepOpen = false,
   onAdd,
 }: AddFormProps) {
+  const isReadOnly = useReadOnly()
   const [isOpen, setIsOpen] = useState(false)
   const [value, setValue] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
   if (!isOpen) {
+    if (isReadOnly) return null
     return (
       <button type="button" className={`add-button ${className}`} onClick={() => setIsOpen(true)}>
         + {prompt}
@@ -45,7 +48,7 @@ export default function AddForm({
       className={`add-form ${className}`}
       onSubmit={async (event) => {
         event.preventDefault()
-        if (!value.trim() || isSaving) return
+        if (!value.trim() || isSaving || isReadOnly) return
         setIsSaving(true)
         const added = await onAdd(value.trim())
         setIsSaving(false)
@@ -67,7 +70,7 @@ export default function AddForm({
         onChange={(event) => setValue(event.target.value)}
       />
       <div className="actions">
-        <button type="submit" className="primary" disabled={isSaving || !value.trim()}>
+        <button type="submit" className="primary" disabled={isSaving || isReadOnly || !value.trim()}>
           {isSaving ? 'Adding…' : 'Add'}
         </button>
         <button type="button" onClick={close}>

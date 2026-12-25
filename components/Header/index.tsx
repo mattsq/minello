@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
+import { keepSavedBoards } from '@/lib/savedBoards'
 import { createClient } from '@/lib/supabase/client'
 
 export default function Header({ email }: { email: string }) {
@@ -12,6 +13,7 @@ export default function Header({ email }: { email: string }) {
   useEffect(() => {
     const { data } = createClient().auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
+        keepSavedBoards([])
         router.replace('/login')
         router.refresh()
       }
