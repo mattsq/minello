@@ -170,7 +170,7 @@ export default function CardDialog({
             )}
             {members.map((member) => (
               <option key={member.id} value={member.id}>
-                {member.email}
+                {member.name}
               </option>
             ))}
           </select>

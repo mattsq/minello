@@ -8,6 +8,9 @@ values
   ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000000', 'authenticated',
    'authenticated', 'alex@example.com', now(), now(), now(), '', '', '', '');
 
+-- Alex has not chosen a name yet.
+update public.profiles set name = 'Sam' where email = 'sam@example.com';
+
 insert into public.workspaces (id, name, created_by) values
   ('00000000-0000-0000-0000-000000000001', 'Family', '00000000-0000-0000-0000-00000000000a');
 

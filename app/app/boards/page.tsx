@@ -1,5 +1,8 @@
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import Workspace from '@/components/Boards/Workspace'
-import { fetchWorkspaces } from '@/lib/db/queries'
+import { fetchProfile, fetchWorkspaces } from '@/lib/db/queries'
+import { displayName } from '@/lib/people'
 import { createClient } from '@/lib/supabase/server'
 
 export default async function BoardsPage() {
@@ -9,16 +12,25 @@ export default async function BoardsPage() {
   const { error } = await supabase.rpc('ensure_workspace')
   if (error) throw new Error(`Could not prepare your workspace: ${error.message}`)
 
-  const [workspaces, { data }] = await Promise.all([
+  const { data } = await supabase.auth.getClaims()
+  if (!data) redirect('/login')
+  const userId = data.claims.sub
+  const [workspaces, profile] = await Promise.all([
     fetchWorkspaces(supabase),
-    supabase.auth.getClaims(),
+    fetchProfile(supabase, userId),
   ])
 
   return (
     <div className="page">
       <h1>My boards</h1>
+      {!profile.name && (
+        <p className="notice">
+          Your family sees you as “{displayName(profile)}”.{' '}
+          <Link href="/app/profile">Choose your name</Link>
+        </p>
+      )}
       {workspaces.map((workspace) => (
-        <Workspace key={workspace.id} workspace={workspace} userId={data?.claims.sub ?? ''} />
+        <Workspace key={workspace.id} workspace={workspace} userId={userId} />
       ))}
     </div>
   )

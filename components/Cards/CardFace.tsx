@@ -1,3 +1,4 @@
+import Avatar from '@/components/Avatar'
 import type { Card, Member } from '@/lib/db/types'
 
 /** Shows a stored date such as "2026-12-31" without shifting it between time zones. */
@@ -19,7 +20,12 @@ export default function CardFace({ card, members }: { card: Card; members: Membe
       {(card.due_on || assignee) && (
         <div className="card-meta">
           {card.due_on && <span>Due {formatDay(card.due_on)}</span>}
-          {assignee && <span title={assignee.email}>{assignee.email.split('@')[0]}</span>}
+          {assignee && (
+            <span className="person" title={assignee.email}>
+              <Avatar member={assignee} />
+              <span className="person-name">{assignee.name}</span>
+            </span>
+          )}
         </div>
       )}
     </>

@@ -103,6 +103,24 @@ test('an editor cannot take over the workspace', async ({ person }) => {
   expect(must(await owner.db.from('workspaces').select('name').single()).name).not.toBe('Mine')
 })
 
+test('people can change their own name, and nothing else in a profile', async ({ person }) => {
+  const [owner, member] = [await person('owner'), await person('member')]
+  const board = await createBoard(owner, {})
+  await addMember(board.workspaceId, member)
+  const rename = (id: string, name: string) =>
+    member.db.from('profiles').update({ name }).eq('id', id).select('name')
+
+  expect(must(await rename(member.id, 'Mo'))).toEqual([{ name: 'Mo' }])
+  // A fellow member's profile can be read, but an update touches nothing
+  expect(must(await rename(owner.id, 'Hacked'))).toEqual([])
+  for (const name of ['', '   ', ' Mo', 'x'.repeat(51)]) {
+    expect((await rename(member.id, name)).error, `"${name}"`).not.toBeNull()
+  }
+  // An invite is claimed by email address, so a copy of it must not be editable either
+  const newEmail = await member.db.from('profiles').update({ email: owner.email }).eq('id', member.id)
+  expect(newEmail.error).not.toBeNull()
+})
+
 test('nobody can sign their work as someone else', async ({ person }) => {
   const [owner, member] = [await person('owner'), await person('member')]
   const board = await createBoard(owner, { 'To do': ['Card'] })

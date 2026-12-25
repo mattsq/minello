@@ -208,7 +208,7 @@ label > * {
   color: #fff;
 }
 
-.header a {
+.header a:first-child {
   color: inherit;
   font-size: 1.125rem;
   font-weight: 700;
@@ -222,7 +222,7 @@ label > * {
   background: none;
 }
 
-.header-email {
+.header-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -261,6 +261,39 @@ label > * {
 .login form {
   display: grid;
   gap: 1rem;
+}
+
+.name-form {
+  display: grid;
+  gap: 1rem;
+}
+
+/* People */
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.person-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
 }
 
 /* Boards page */
@@ -314,10 +347,16 @@ label > * {
   border-bottom: 1px solid var(--line);
 }
 
-.member-email {
+.member-name {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.member-email {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .badge {

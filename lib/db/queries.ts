@@ -1,17 +1,43 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { assignColors, displayName } from '@/lib/people'
 import type { BoardData, Member, WorkspaceData } from './types'
 
 type Client = SupabaseClient<Database>
 
-const MEMBERS = 'workspace_members(user_id, role, created_at, profiles(email))'
+const MEMBERS = 'workspace_members(user_id, role, created_at, profiles(email, name))'
 
-function toMembers(
-  rows: { user_id: string; role: string; created_at: string; profiles: { email: string } }[]
-): Member[] {
-  return [...rows]
-    .sort((a, b) => a.created_at.localeCompare(b.created_at))
-    .map((row) => ({ id: row.user_id, role: row.role, email: row.profiles.email }))
+interface MemberRow {
+  user_id: string
+  role: string
+  created_at: string
+  profiles: { email: string; name: string | null }
+}
+
+function toMembers(rows: MemberRow[]): Member[] {
+  const sorted = [...rows].sort(
+    (a, b) => a.created_at.localeCompare(b.created_at) || a.user_id.localeCompare(b.user_id)
+  )
+  const colors = assignColors(sorted.map((row) => row.user_id))
+  return sorted.map(({ user_id, role, profiles }, index) => ({
+    id: user_id,
+    role,
+    email: profiles.email,
+    name: displayName(profiles),
+    color: colors[index],
+  }))
+}
+
+/** Loads the caller's own profile. The name is null until they choose one. */
+export async function fetchProfile(supabase: Client, userId: string) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, email, name')
+    .eq('id', userId)
+    .single()
+
+  if (error) throw new Error(`Could not load your profile: ${error.message}`)
+  return data
 }
 
 /**

@@ -80,7 +80,7 @@ test('edits every field of a card', async ({ person }) => {
   await page.getByLabel('Title').fill('New title')
   await page.getByLabel('Description').fill('Some details')
   await page.getByLabel('Due date').fill('2030-12-31')
-  await page.getByLabel('Assignee').selectOption(partner.email)
+  await page.getByLabel('Assignee').selectOption(partner.email.split('@')[0])
   await page.getByRole('dialog').getByLabel('List').selectOption('Done')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
