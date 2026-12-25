@@ -29,6 +29,23 @@ test('a chosen name replaces the email address everywhere', async ({ person }) =
   await expect(page.getByTestId('member').filter({ hasText: 'Grandma' })).toContainText(partner.email)
 })
 
+test('two people with the same name can be told apart when assigning', async ({ person }) => {
+  const [owner, partner] = [await person('owner'), await person('partner')]
+  const board = await createBoard(owner, { 'To do': ['Card'] })
+  await addMember(board.workspaceId, partner)
+  for (const { db, id } of [owner, partner]) {
+    must(await db.from('profiles').update({ name: 'Sam' }).eq('id', id).select())
+  }
+
+  const page = await openBoard(owner, board.path)
+  await cardNamed(page, 'Card').click()
+  await expect(page.getByLabel('Assignee').locator('option')).toHaveText([
+    'Nobody',
+    `Sam (${owner.email})`,
+    `Sam (${partner.email})`,
+  ])
+})
+
 test('members of a workspace get different colours', async ({ person }) => {
   const people = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((name) => person(name)))
   const board = await createBoard(people[0], { 'To do': people.map(({ email }) => email) })
