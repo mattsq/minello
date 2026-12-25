@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import AddForm from '@/components/AddForm'
 import EditableTitle from '@/components/EditableTitle'
+import Menu from '@/components/Menu'
+import { useOfferUndo } from '@/components/Undo'
 import type { WorkspaceData } from '@/lib/db/types'
 import { createClient } from '@/lib/supabase/client'
 import Members from './Members'
@@ -17,6 +19,7 @@ interface WorkspaceProps {
 /** One workspace on the boards page: its boards, and who can see them. */
 export default function Workspace({ workspace, userId }: WorkspaceProps) {
   const router = useRouter()
+  const offerUndo = useOfferUndo()
   const [error, setError] = useState<string | null>(null)
   const isOwner = workspace.members.some(({ id, role }) => id === userId && role === 'owner')
 
@@ -37,6 +40,18 @@ export default function Workspace({ workspace, userId }: WorkspaceProps) {
   }
 
   const supabase = createClient()
+
+  async function deleteBoard(id: string, name: string) {
+    const deletion = await supabase.rpc('delete_item', { item_type: 'board', item_id: id })
+    if (!(await run('delete the board', Promise.resolve(deletion))) || !deletion.data) return
+    const trashId = deletion.data
+    offerUndo(`Deleted the board "${name}".`, async () => {
+      const { error } = await supabase.rpc('restore_item', { trash_id: trashId })
+      if (error) console.error('Could not undo:', error)
+      else router.refresh()
+      return !error
+    })
+  }
 
   return (
     <section className="workspace" aria-label={workspace.name}>
@@ -66,21 +81,15 @@ export default function Workspace({ workspace, userId }: WorkspaceProps) {
         {workspace.boards.map((board) => (
           <li key={board.id}>
             <Link href={`/app/board/${board.id}`}>{board.name}</Link>
-            <button
-              type="button"
-              className="quiet"
-              aria-label={`Delete board ${board.name}`}
-              onClick={() => {
-                if (window.confirm(`Delete the board "${board.name}" and everything on it?`)) {
-                  void run(
-                    'delete the board',
-                    supabase.from('boards').delete().eq('id', board.id)
-                  )
-                }
-              }}
-            >
-              ×
-            </button>
+            <Menu label={`Options for board ${board.name}`}>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => deleteBoard(board.id, board.name)}
+              >
+                Delete board
+              </button>
+            </Menu>
           </li>
         ))}
         <li>

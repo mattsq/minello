@@ -5,6 +5,9 @@ it is built with Next.js and Supabase.
 
 - Boards, lists and cards, with descriptions, due dates and assignees
 - Drag cards with a mouse, a finger (press and hold) or the keyboard (Space, then arrows)
+- Drag a list by its name, or move it from its ⋯ menu
+- Search the cards of a board
+- Undo deleting a card, list or board
 - Changes by other people appear live
 - Log in with an emailed link or code, with no passwords
 - Invite people by email address; each workspace is private to its members
@@ -47,8 +50,9 @@ running, they use it.
 | File | Covers |
 | --- | --- |
 | `auth.spec.ts` | Logging in by link and by code, logging out |
-| `board.spec.ts` | Boards, lists, cards, live updates, clashing edits |
-| `drag.spec.ts` | Dragging with a mouse and the keyboard |
+| `board.spec.ts` | Boards, lists, cards, search, live updates, clashing edits |
+| `drag.spec.ts` | Dragging cards and lists with a mouse, moving them without one |
+| `undo.spec.ts` | Undoing deletions |
 | `phone.spec.ts` | Dragging and scrolling by touch, fitting a small screen |
 | `workspaces.spec.ts` | Invites, members, several workspaces |
 | `security.spec.ts` | Database access rules, tested directly against the API |

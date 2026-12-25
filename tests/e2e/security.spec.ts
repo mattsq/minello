@@ -56,6 +56,10 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
     addList: db.from('lists').insert({ board_id: board.id, name: 'x', position: 9 }),
     addCard: db.from('cards').insert({ list_id: list.id, title: 'x', position: 9 }),
     moveCard: db.rpc('move_card', { card_id: card.id, to_list_id: list.id }),
+    moveList: db.rpc('move_list', { list_id: list.id }),
+    deleteBoard: db.rpc('delete_item', { item_type: 'board', item_id: board.id }),
+    deleteList: db.rpc('delete_item', { item_type: 'list', item_id: list.id }),
+    deleteCard: db.rpc('delete_item', { item_type: 'card', item_id: card.id }),
   }
   for (const [name, attempt] of Object.entries(attempts)) {
     expect((await attempt).error, name).not.toBeNull()
@@ -67,6 +71,28 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
   await db.from('boards').delete().eq('id', board.id)
   await db.from('workspace_members').delete().eq('user_id', owner.id)
   expect(must(await owner.db.from('cards').select('title'))).toEqual([{ title: 'Secret' }])
+})
+
+test('only the person who deleted something can restore it, while they are a member', async ({
+  person,
+}) => {
+  const [owner, member] = [await person('owner'), await person('member')]
+  const board = await createBoard(owner, { 'To do': ['Card'] })
+  await addMember(board.workspaceId, member)
+  const trashId = must(
+    await member.db.rpc('delete_item', { item_type: 'card', item_id: board.cards.Card.id })
+  )
+
+  expect((await member.db.from('trash').select()).error).not.toBeNull()
+  expect((await owner.db.rpc('restore_item', { trash_id: trashId })).error).not.toBeNull()
+  must(await owner.db.from('workspace_members').delete().eq('user_id', member.id).select())
+  expect((await member.db.rpc('restore_item', { trash_id: trashId })).error).not.toBeNull()
+  expect(must(await owner.db.from('cards').select())).toEqual([])
+
+  await addMember(board.workspaceId, member)
+  expect((await member.db.rpc('restore_item', { trash_id: trashId })).error).toBeNull()
+  // The very same card, still credited to whoever made it
+  expect(must(await owner.db.from('cards').select())).toEqual([board.cards.Card])
 })
 
 test('a removed member cannot get back in', async ({ person }) => {

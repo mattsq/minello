@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 interface AddFormProps {
   /** Text of the button that opens the form, such as "Add a card". */
@@ -26,6 +26,7 @@ export default function AddForm({
   const [isOpen, setIsOpen] = useState(false)
   const [value, setValue] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
 
   if (!isOpen) {
     return (
@@ -46,12 +47,18 @@ export default function AddForm({
       onSubmit={async (event) => {
         event.preventDefault()
         if (!value.trim() || isSaving) return
+        const submitted = value.trim()
         setIsSaving(true)
-        const added = await onAdd(value.trim())
-        setIsSaving(false)
-        if (added) {
+        // Empty the field at once, so that the next one can be typed while this one is saved.
+        if (keepOpen) {
           setValue('')
-          if (!keepOpen) setIsOpen(false)
+          input.current?.focus()
+        }
+        const added = await onAdd(submitted)
+        setIsSaving(false)
+        if (added && !keepOpen) close()
+        if (!added && keepOpen) {
+          setValue((typed) => [submitted, typed].filter(Boolean).join(' '))
         }
       }}
       onKeyDown={(event) => {
@@ -59,6 +66,7 @@ export default function AddForm({
       }}
     >
       <input
+        ref={input}
         autoFocus
         aria-label={label}
         placeholder={label}
@@ -67,7 +75,13 @@ export default function AddForm({
         onChange={(event) => setValue(event.target.value)}
       />
       <div className="actions">
-        <button type="submit" className="primary" disabled={isSaving || !value.trim()}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={isSaving || !value.trim()}
+          // Keeps the cursor in the field, so that a phone's keyboard stays open.
+          onMouseDown={(event) => event.preventDefault()}
+        >
           {isSaving ? 'Adding…' : 'Add'}
         </button>
         <button type="button" onClick={close}>

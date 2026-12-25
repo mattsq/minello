@@ -34,6 +34,8 @@ export function useBoard(initial: BoardData) {
   // Cards that we have moved on screen but not saved yet, with the number of moves waiting.
   const unsavedMoves = useRef(new Map<string, number>())
   const moveQueue = useRef<Promise<void>>(Promise.resolve())
+  // The number of list moves that are on screen but not saved yet.
+  const unsavedListMoves = useRef(0)
 
   const change = useCallback((update: (board: BoardData) => BoardData) => {
     changeCount.current += 1
@@ -51,6 +53,17 @@ export function useBoard(initial: BoardData) {
     return upsert(cards, incoming)
   }, [])
 
+  /** Takes a list row from the database, but keeps the order on screen while we are changing it. */
+  const mergeList = useCallback((lists: List[], incoming: List): List[] => {
+    const current = lists.find((list) => list.id === incoming.id)
+    return upsert(
+      lists,
+      current && unsavedListMoves.current > 0
+        ? { ...incoming, position: current.position }
+        : incoming
+    )
+  }, [])
+
   const boardId = initial.id
 
   const refresh = useCallback(async () => {
@@ -64,8 +77,12 @@ export function useBoard(initial: BoardData) {
         }
         // Something changed while we were loading, so what we loaded may lack it.
         if (changeCount.current !== countBefore) continue
+        setIsGone(false)
         setBoard((previous) => ({
           ...fresh,
+          lists: fresh.lists.map((list) =>
+            mergeList(previous.lists.filter((l) => l.id === list.id), list)[0]
+          ),
           cards: fresh.cards.map((card) =>
             mergeCard(previous.cards.filter((c) => c.id === card.id), card)[0]
           ),
@@ -76,11 +93,11 @@ export function useBoard(initial: BoardData) {
       console.error(cause)
       setError('Could not refresh the board. Check your connection.')
     }
-  }, [supabase, boardId, mergeCard])
+  }, [supabase, boardId, mergeCard, mergeList])
 
   useEffect(() => {
     const onList = ({ new: row }: Change<List>) => {
-      if ('id' in row) change((b) => ({ ...b, lists: upsert(b.lists, row) }))
+      if ('id' in row) change((b) => ({ ...b, lists: mergeList(b.lists, row) }))
     }
     // Delete events carry only the id, so they cannot be filtered by board.
     const onListDelete = ({ old }: Change<List>) =>
@@ -129,7 +146,7 @@ export function useBoard(initial: BoardData) {
       document.removeEventListener('visibilitychange', onVisible)
       void supabase.removeChannel(channel)
     }
-  }, [supabase, boardId, change, mergeCard, refresh])
+  }, [supabase, boardId, change, mergeCard, mergeList, refresh])
 
   /** Reports a failed save. Returns whether the save worked. */
   function saved(problem: { message: string } | null, action: string): boolean {
@@ -168,27 +185,82 @@ export function useBoard(initial: BoardData) {
       .select()
       .single()
     if (!saved(error, 'rename the list') || !data) return false
-    change((b) => ({ ...b, lists: upsert(b.lists, data) }))
+    change((b) => ({ ...b, lists: mergeList(b.lists, data) }))
     return true
   }
 
-  async function deleteList(id: string) {
-    const { error } = await supabase.from('lists').delete().eq('id', id)
-    if (!saved(error, 'delete the list')) return false
-    change((b) => ({ ...b, lists: b.lists.filter((list) => list.id !== id) }))
+  /** Moves a list before another list, or to the end. Shown at once, then saved. */
+  async function moveList(id: string, beforeId: string | null) {
+    const positionsBefore = new Map(board.lists.map((list) => [list.id, list.position]))
+    unsavedListMoves.current += 1
+    change((b) => {
+      const position = positionBefore(
+        b.lists.filter((list) => list.id !== id),
+        beforeId
+      )
+      return { ...b, lists: b.lists.map((list) => (list.id === id ? { ...list, position } : list)) }
+    })
+
+    const save = moveQueue.current.then(async () => {
+      const { data, error } = await supabase.rpc('move_list', {
+        list_id: id,
+        before_list_id: beforeId ?? undefined,
+      })
+      unsavedListMoves.current -= 1
+      if (saved(error, 'move the list') && data) {
+        change((b) => ({ ...b, lists: data.reduce(mergeList, b.lists) }))
+        return true
+      }
+      change((b) => ({
+        ...b,
+        lists: b.lists.map((list) => ({
+          ...list,
+          position: positionsBefore.get(list.id) ?? list.position,
+        })),
+      }))
+      return false
+    })
+    moveQueue.current = save.then(
+      () => undefined,
+      () => undefined
+    )
+    return save
+  }
+
+  /** Deletes a list or card. Returns an id for restore(), or null if it failed. */
+  async function deleteItem(type: 'list' | 'card', id: string): Promise<string | null> {
+    const { data, error } = await supabase.rpc('delete_item', { item_type: type, item_id: id })
+    if (!saved(error, `delete the ${type}`) || !data) return null
+    change((b) => ({
+      ...b,
+      lists: b.lists.filter((list) => list.id !== id),
+      cards: b.cards.filter((card) => card.id !== id),
+    }))
+    return data
+  }
+
+  /** Puts back what deleteItem() deleted. */
+  async function restore(trashId: string) {
+    const { error } = await supabase.rpc('restore_item', { trash_id: trashId })
+    if (error) {
+      console.error('Could not undo:', error)
+      return false
+    }
+    await refresh()
     return true
   }
 
-  async function addCard(listId: string, title: string) {
+  /** Adds a card at the end of a list. Returns its id, or null if it failed. */
+  async function addCard(listId: string, title: string): Promise<string | null> {
     const position = endPosition(board.cards.filter((card) => card.list_id === listId))
     const { data, error } = await supabase
       .from('cards')
       .insert({ list_id: listId, title, position })
       .select()
       .single()
-    if (!saved(error, 'add the card') || !data) return false
+    if (!saved(error, 'add the card') || !data) return null
     change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
-    return true
+    return data.id
   }
 
   /** Saves only the fields given, so that other people's edits to the rest survive. */
@@ -204,13 +276,6 @@ export function useBoard(initial: BoardData) {
       change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
     }
     return listId ? moveCard(id, listId, null) : true
-  }
-
-  async function deleteCard(id: string) {
-    const { error } = await supabase.from('cards').delete().eq('id', id)
-    if (!saved(error, 'delete the card')) return false
-    change((b) => ({ ...b, cards: b.cards.filter((card) => card.id !== id) }))
-    return true
   }
 
   /** Moves a card before another card, or to the end of the list. Shown at once, then saved. */
@@ -267,10 +332,11 @@ export function useBoard(initial: BoardData) {
     renameBoard,
     addList,
     renameList,
-    deleteList,
+    moveList,
+    deleteItem,
+    restore,
     addCard,
     saveCard,
-    deleteCard,
     moveCard,
   }
 }

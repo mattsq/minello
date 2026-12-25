@@ -1,9 +1,11 @@
 'use client'
 
-import { useDroppable } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useEffect, useRef, useState } from 'react'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import AddForm from '@/components/AddForm'
 import EditableTitle from '@/components/EditableTitle'
+import Menu from '@/components/Menu'
 import SortableCard from '@/components/Cards/SortableCard'
 import type { Card, List, Member } from '@/lib/db/types'
 
@@ -13,7 +15,12 @@ interface ListColumnProps {
   members: Member[]
   onRename: (name: string) => Promise<boolean>
   onDelete: () => void
-  onAddCard: (title: string) => Promise<boolean>
+  /** Missing when the list is already the first one. */
+  onMoveLeft?: () => void
+  /** Missing when the list is already the last one. */
+  onMoveRight?: () => void
+  /** Returns the new card's id, or null if it could not be added. */
+  onAddCard: (title: string) => Promise<string | null>
   onOpenCard: (id: string) => void
 }
 
@@ -23,25 +30,56 @@ export default function ListColumn({
   members,
   onRename,
   onDelete,
+  onMoveLeft,
+  onMoveRight,
   onAddCard,
   onOpenCard,
 }: ListColumnProps) {
-  const { setNodeRef } = useDroppable({ id: list.id })
+  // Also makes the list a place to drop cards.
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: list.id })
+  const cardsElement = useRef<HTMLDivElement>(null)
+  const [newCardId, setNewCardId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!newCardId) return
+    const index = cards.findIndex((card) => card.id === newCardId)
+    cardsElement.current?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // Only when a card was added, not whenever the cards change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newCardId])
+
+  /** Starts a drag from the header, except in the name field, where dragging selects text. */
+  const startDrag = (event: React.MouseEvent | React.TouchEvent) => {
+    if (event.target instanceof HTMLInputElement) return
+    const name = event.type === 'mousedown' ? 'onMouseDown' : 'onTouchStart'
+    listeners?.[name]?.(event)
+  }
 
   return (
-    <section ref={setNodeRef} className="list" aria-label={list.name} data-testid="list">
-      <div className="list-header">
+    <section
+      ref={setNodeRef}
+      className="list"
+      aria-label={list.name}
+      data-dragging={isDragging || undefined}
+      data-testid="list"
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      {/* Keyboards and screen readers move a list from its menu instead. */}
+      <div className="list-header" onMouseDown={startDrag} onTouchStart={startDrag}>
         <EditableTitle as="h2" label="List" value={list.name} onSave={onRename} />
-        <button
-          type="button"
-          className="quiet"
-          aria-label={`Delete list ${list.name}`}
-          onClick={onDelete}
-        >
-          ×
-        </button>
+        <Menu label={`Options for list ${list.name}`}>
+          <button type="button" disabled={!onMoveLeft} onClick={onMoveLeft}>
+            Move left
+          </button>
+          <button type="button" disabled={!onMoveRight} onClick={onMoveRight}>
+            Move right
+          </button>
+          <button type="button" className="danger" onClick={onDelete}>
+            Delete list
+          </button>
+        </Menu>
       </div>
-      <div className="list-cards">
+      <div ref={cardsElement} className="list-cards">
         <SortableContext
           items={cards.map((card) => card.id)}
           strategy={verticalListSortingStrategy}
@@ -56,7 +94,17 @@ export default function ListColumn({
           ))}
         </SortableContext>
       </div>
-      <AddForm prompt="Add a card" label="Card title" maxLength={500} keepOpen onAdd={onAddCard} />
+      <AddForm
+        prompt="Add a card"
+        label="Card title"
+        maxLength={500}
+        keepOpen
+        onAdd={async (title) => {
+          const id = await onAddCard(title)
+          setNewCardId(id)
+          return id !== null
+        }}
+      />
     </section>
   )
 }
