@@ -45,8 +45,10 @@ test('undoes deleting a list with its cards', async ({ person }) => {
 })
 
 test('undoes deleting a board, also from another page', async ({ person }) => {
-  const owner = await person('owner')
+  const [owner, partner] = [await person('owner'), await person('partner')]
   const board = await createBoard(owner, { 'To do': ['A'] })
+  await addMember(board.workspaceId, partner)
+  const partnerPage = await openBoard(partner, board.path)
   must(
     await owner.db
       .from('boards')
@@ -59,11 +61,13 @@ test('undoes deleting a board, also from another page', async ({ person }) => {
   await page.getByRole('button', { name: 'Options for board Test board' }).click()
   await page.getByRole('button', { name: 'Delete board' }).click()
   await expect(page.getByRole('link', { name: 'Test board' })).toBeHidden()
+  await expect(partnerPage.getByRole('heading', { name: "You don't have access" })).toBeVisible()
   await page.getByRole('link', { name: 'Other board' }).click()
   await expect(page.getByRole('heading', { name: 'Other board' })).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
 
+  await expectCards(partnerPage, 'To do', ['A']) // without a reload
   await page.goto(board.path)
   await expectCards(page, 'To do', ['A'])
 })

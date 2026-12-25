@@ -36,6 +36,8 @@ export function useBoard(initial: BoardData) {
   const moveQueue = useRef<Promise<void>>(Promise.resolve())
   // The number of list moves that are on screen but not saved yet.
   const unsavedListMoves = useRef(0)
+  // Where the database last said the lists are, to go back to when a list move fails.
+  const savedListPositions = useRef(new Map<string, number>())
 
   const change = useCallback((update: (board: BoardData) => BoardData) => {
     changeCount.current += 1
@@ -127,6 +129,12 @@ export function useBoard(initial: BoardData) {
         { event: 'UPDATE', schema, table: 'boards', filter: `id=eq.${boardId}` },
         ({ new: row }) => change((b) => ({ ...b, name: row.name }))
       )
+      // Somebody undid deleting this board.
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema, table: 'boards', filter: `id=eq.${boardId}` },
+        () => void refresh()
+      )
       .on('postgres_changes', { event: 'DELETE', schema, table: 'boards' }, ({ old }) => {
         if (old.id === boardId) setIsGone(true)
       })
@@ -191,7 +199,8 @@ export function useBoard(initial: BoardData) {
 
   /** Moves a list before another list, or to the end. Shown at once, then saved. */
   async function moveList(id: string, beforeId: string | null) {
-    const positionsBefore = new Map(board.lists.map((list) => [list.id, list.position]))
+    const positionsOf = (lists: List[]) => new Map(lists.map((list) => [list.id, list.position]))
+    if (unsavedListMoves.current === 0) savedListPositions.current = positionsOf(board.lists)
     unsavedListMoves.current += 1
     change((b) => {
       const position = positionBefore(
@@ -208,14 +217,18 @@ export function useBoard(initial: BoardData) {
       })
       unsavedListMoves.current -= 1
       if (saved(error, 'move the list') && data) {
+        savedListPositions.current = positionsOf(data)
         change((b) => ({ ...b, lists: data.reduce(mergeList, b.lists) }))
         return true
       }
+      // With another move waiting, that one settles the order when it finishes.
+      if (unsavedListMoves.current > 0) return false
+      const positions = savedListPositions.current
       change((b) => ({
         ...b,
         lists: b.lists.map((list) => ({
           ...list,
-          position: positionsBefore.get(list.id) ?? list.position,
+          position: positions.get(list.id) ?? list.position,
         })),
       }))
       return false
