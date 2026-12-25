@@ -2,18 +2,19 @@
 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { Card, Member } from '@/lib/db/types'
+import type { Card, ChecklistItem, Member } from '@/lib/db/types'
 import { useReadOnly } from '@/lib/hooks/useReadOnly'
 import CardFace from './CardFace'
 
 interface SortableCardProps {
   card: Card
   members: Member[]
+  checklist?: ChecklistItem[]
   onSetDone: (isDone: boolean) => void
   onOpen: () => void
 }
 
-export default function SortableCard({ card, members, onSetDone, onOpen }: SortableCardProps) {
+export default function SortableCard({ card, members, checklist, onSetDone, onOpen }: SortableCardProps) {
   const isReadOnly = useReadOnly()
   const {
     attributes,
@@ -60,7 +61,7 @@ export default function SortableCard({ card, members, onSetDone, onOpen }: Sorta
           }
         }}
       >
-        <CardFace card={card} members={members} />
+        <CardFace card={card} members={members} checklist={checklist} />
       </div>
     </div>
   )

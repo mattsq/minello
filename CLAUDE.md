@@ -62,7 +62,8 @@ Use sortable position for lists/cards (numeric, allow fractional inserts).
 - `workspace_invites(id, workspace_id, email, invited_by, created_at)`: pending invites only
 - `boards(id, workspace_id, name, created_by, created_at)`
 - `lists(id, board_id, name, position, created_by, created_at)`
-- `cards(id, list_id, title, description, due_on, assignee_id, position, created_by, updated_at, created_at)`
+- `cards(id, list_id, title, description, due_on, assignee_id, is_done, position, created_by, updated_at, created_at)`
+- `checklist_items(id, card_id, text, is_done, created_by, created_at)`: shown in the order they were added
 
 `due_on` is a plain date, so it is the same day in every time zone. `created_by` becomes
 null when an account is deleted, so shared work survives.
@@ -79,7 +80,7 @@ Stop doing that once there is data to keep.
 - Nobody can insert into `workspace_members`. People join only through `ensure_workspace()`,
   which claims their invites or creates their first workspace.
 - Editors can do everything except rename the workspace and remove other members.
-- Column privileges stop `created_by`, `workspace_id` and `board_id` from being rewritten.
+- Column privileges stop `created_by`, `workspace_id`, `board_id` and `card_id` from being rewritten.
 - The app never uses the service role key. Only the tests do.
 
 ⸻
@@ -111,7 +112,8 @@ local Supabase.
 ### Core actions
 - Create, rename and delete boards and lists
 - Create and delete cards
-- Edit card (title, description, due date, assignee, list)
+- Tick cards off, and hide finished ones (remembered per device)
+- Edit card (title, description, due date, assignee, list, checklist)
 - Drag card within a list to reorder
 - Drag card between lists
 - Invite member by email (adds membership when they sign up / confirm)
@@ -169,6 +171,18 @@ never skip a test because of a missing environment.
   people's edits.
 - Realtime delete events carry only the id, and cannot be filtered by board.
 - Save only the fields that somebody edited, so that two people can edit one card.
+
+### Open card
+
+- The open card is in the address as `?card=<id>`, so Back closes it. Open and close cards only
+  through `useOpenCard`. Next.js may handle a Back press before our listener does, so the open
+  card is React state and not read from the address, or refusing to discard edits would not work.
+- Checklist changes save at once. Every other field waits for Save.
+
+### Dates
+
+- "Today" depends on the time zone, so the server cannot know it. Use `useToday()`, which is null
+  until the page runs in the browser.
 
 ### Invites
 

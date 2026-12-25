@@ -1,17 +1,25 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardEdits, List, Member } from '@/lib/db/types'
+import type { Card, CardEdits, ChecklistItem, List, Member } from '@/lib/db/types'
+import { DISCARD_QUESTION } from '@/lib/hooks/useOpenCard'
+import { splitLinks } from '@/lib/links'
+import Checklist, { type ChecklistActions } from './Checklist'
+import { ExternalLink } from './LinkedText'
 
 interface CardDialogProps {
   /** The card as it is now, or undefined once somebody has deleted it. */
   card: Card | undefined
   lists: List[]
   members: Member[]
+  checklist: ChecklistItem[]
+  checklistActions: ChecklistActions
   /** Says why the last save failed. The page behind the dialog cannot show it. */
   error: string | null
   onSave: (edits: Partial<CardEdits>) => Promise<boolean>
   onDelete: () => Promise<boolean>
+  /** Says whether closing now would lose something. */
+  onEditsChange: (hasEdits: boolean) => void
   onClose: () => void
 }
 
@@ -22,13 +30,17 @@ export default function CardDialog({
   card: liveCard,
   lists,
   members,
+  checklist,
+  checklistActions,
   error,
   onSave,
   onDelete,
+  onEditsChange,
   onClose,
 }: CardDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<Draft>({})
+  const [newItem, setNewItem] = useState('')
   const [isBusy, setIsBusy] = useState(false)
 
   // Keep showing the last version if the card is deleted, so nobody loses what they typed.
@@ -39,6 +51,15 @@ export default function CardDialog({
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
+
+  const keys = Object.keys(draft) as (keyof CardEdits)[]
+  const edited = keys.filter((key) => draft[key]!.value !== card?.[key])
+  const hasEdits = edited.length > 0 || newItem.trim() !== ''
+
+  useEffect(() => {
+    onEditsChange(hasEdits)
+    return () => onEditsChange(false)
+  }, [hasEdits, onEditsChange])
 
   if (!card) return null
 
@@ -52,20 +73,29 @@ export default function CardDialog({
       [key]: { value: next, before: previous[key] ? previous[key]!.before : card[key] },
     }))
 
-  const keys = Object.keys(draft) as (keyof CardEdits)[]
-  const edited = keys.filter((key) => draft[key]!.value !== card[key])
   const conflicts = edited.filter((key) => draft[key]!.before !== card[key])
 
   function mayClose() {
-    return edited.length === 0 || window.confirm('Discard your changes to this card?')
+    return !hasEdits || window.confirm(DISCARD_QUESTION)
+  }
+
+  async function addItem() {
+    const text = newItem.trim()
+    if (!text) return true
+    // Cleared first, so that the next item can be typed while this one is saved.
+    setNewItem('')
+    const isAdded = await checklistActions.onAdd(text)
+    if (!isAdded) setNewItem((typed) => typed || text)
+    return isAdded
   }
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
     const edits = Object.fromEntries(edited.map((key) => [key, draft[key]!.value]))
-    if (edited.length === 0) return onClose()
+    if (!hasEdits) return onClose()
     setIsBusy(true)
-    const isSaved = await onSave(edits)
+    // Somebody who typed an item and then pressed Save wants that item too.
+    const isSaved = (await addItem()) && (edited.length === 0 || (await onSave(edits)))
     setIsBusy(false)
     if (isSaved) onClose()
   }
@@ -86,6 +116,7 @@ export default function CardDialog({
     list_id: 'list',
   }
   const assigneeId = value('assignee_id')
+  const links = splitLinks(value('description') ?? '').filter((part) => part.href)
 
   return (
     <dialog
@@ -100,7 +131,14 @@ export default function CardDialog({
         if (event.target === dialog.current && mayClose()) onClose()
       }}
     >
-      <form onSubmit={save}>
+      <form
+        id="add-item"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void addItem()
+        }}
+      />
+      <form className="card-form" onSubmit={save}>
         <h2 id="card-dialog-title">Edit card</h2>
 
         {!liveCard && (
@@ -138,6 +176,24 @@ export default function CardDialog({
             onChange={(event) => edit('description', event.target.value || null)}
           />
         </label>
+        {links.length > 0 && (
+          <ul className="links" aria-label="Links in the description">
+            {links.map(({ text, href }, index) => (
+              <li key={index}>
+                <ExternalLink href={href!}>{text}</ExternalLink>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Checklist
+          items={checklist}
+          newItem={newItem}
+          onNewItemChange={setNewItem}
+          addFormId="add-item"
+          isDisabled={!liveCard}
+          onSetDone={checklistActions.onSetDone}
+          onDelete={checklistActions.onDelete}
+        />
         <div className="field-row">
           <label>
             Due date

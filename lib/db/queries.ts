@@ -21,7 +21,7 @@ function toMembers(
 export async function fetchBoard(supabase: Client, boardId: string): Promise<BoardData | null> {
   const { data, error } = await supabase
     .from('boards')
-    .select(`id, name, workspaces(name, ${MEMBERS}), lists(*, cards(*))`)
+    .select(`id, name, workspaces(name, ${MEMBERS}), lists(*, cards(*, checklist_items(*)))`)
     .eq('id', boardId)
     .maybeSingle()
 
@@ -32,13 +32,15 @@ export async function fetchBoard(supabase: Client, boardId: string): Promise<Boa
   }
   if (!data) return null
 
+  const cards = data.lists.flatMap((list) => list.cards)
   return {
     id: data.id,
     name: data.name,
     workspaceName: data.workspaces.name,
     members: toMembers(data.workspaces.workspace_members),
     lists: data.lists,
-    cards: data.lists.flatMap((list) => list.cards),
+    cards,
+    checklistItems: cards.flatMap((card) => card.checklist_items),
   }
 }
 

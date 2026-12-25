@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import { fetchBoard } from '@/lib/db/queries'
-import type { BoardData, Card, CardEdits, List } from '@/lib/db/types'
+import type { BoardData, Card, CardEdits, ChecklistItem, List } from '@/lib/db/types'
 import { endPosition, positionBefore } from '@/lib/positions'
 
 type Change<Row extends { [key: string]: unknown }> = RealtimePostgresChangesPayload<Row>
@@ -95,6 +95,18 @@ export function useBoard(initial: BoardData) {
         change((b) => ({ ...b, cards: mergeCard(b.cards, row) }))
       }
     }
+    // Like cards, checklist items have no board id to filter by.
+    const onItem = (event: Change<ChecklistItem>) => {
+      if (event.eventType === 'DELETE') {
+        change((b) => ({
+          ...b,
+          checklistItems: b.checklistItems.filter((item) => item.id !== old_id(event.old)),
+        }))
+      } else {
+        const row = event.new
+        change((b) => ({ ...b, checklistItems: upsert(b.checklistItems, row) }))
+      }
+    }
     const old_id = (old: { id?: string } | object) => ('id' in old ? old.id : undefined)
 
     const schema = 'public'
@@ -105,6 +117,7 @@ export function useBoard(initial: BoardData) {
       .on('postgres_changes', { event: 'UPDATE', ...onThisBoard }, onList)
       .on('postgres_changes', { event: 'DELETE', schema, table: 'lists' }, onListDelete)
       .on('postgres_changes', { event: '*', schema, table: 'cards' }, onCard)
+      .on('postgres_changes', { event: '*', schema, table: 'checklist_items' }, onItem)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema, table: 'boards', filter: `id=eq.${boardId}` },
@@ -280,6 +293,46 @@ export function useBoard(initial: BoardData) {
     )
   }
 
+  async function addChecklistItem(cardId: string, text: string) {
+    const { data, error } = await supabase
+      .from('checklist_items')
+      .insert({ card_id: cardId, text })
+      .select()
+      .single()
+    if (!saved(error, 'add the item') || !data) return false
+    change((b) => ({ ...b, checklistItems: upsert(b.checklistItems, data) }))
+    return true
+  }
+
+  /** Shown at once, then saved. */
+  function setChecklistItemDone(id: string, isDone: boolean) {
+    const show = (is_done: boolean) =>
+      change((b) => ({
+        ...b,
+        checklistItems: b.checklistItems.map((item) =>
+          item.id === id ? { ...item, is_done } : item
+        ),
+      }))
+    show(isDone)
+    saveQueue.current = saveQueue.current
+      .then(async () => {
+        const { error } = await supabase
+          .from('checklist_items')
+          .update({ is_done: isDone })
+          .eq('id', id)
+          .select()
+          .single()
+        if (!saved(error, 'save the item')) show(!isDone)
+      })
+      .catch(() => undefined)
+  }
+
+  async function deleteChecklistItem(id: string) {
+    const { error } = await supabase.from('checklist_items').delete().eq('id', id)
+    if (!saved(error, 'remove the item')) return
+    change((b) => ({ ...b, checklistItems: b.checklistItems.filter((item) => item.id !== id) }))
+  }
+
   return {
     board,
     isGone,
@@ -295,5 +348,8 @@ export function useBoard(initial: BoardData) {
     deleteCard,
     moveCard,
     setCardDone,
+    addChecklistItem,
+    setChecklistItemDone,
+    deleteChecklistItem,
   }
 }

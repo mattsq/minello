@@ -3,7 +3,8 @@
 A small Trello-like board for families. It installs on a phone as a web app (PWA), and
 it is built with Next.js and Supabase.
 
-- Boards, lists and cards, with descriptions, due dates and assignees
+- Boards, lists and cards, with descriptions, checklists, due dates and assignees
+- Tick cards off, and hide the finished ones
 - Drag cards with a mouse, a finger (press and hold) or the keyboard (Space, then arrows)
 - Changes by other people appear live
 - Log in with an emailed link or code, with no passwords
@@ -48,6 +49,7 @@ running, they use it.
 | --- | --- |
 | `auth.spec.ts` | Logging in by link and by code, logging out |
 | `board.spec.ts` | Boards, lists, cards, live updates, clashing edits |
+| `card.spec.ts` | Finished cards, checklists, links, the Back button |
 | `drag.spec.ts` | Dragging with a mouse and the keyboard |
 | `phone.spec.ts` | Dragging and scrolling by touch, fitting a small screen |
 | `workspaces.spec.ts` | Invites, members, several workspaces |

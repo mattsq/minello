@@ -23,8 +23,10 @@ import CardFace from '@/components/Cards/CardFace'
 import EditableTitle from '@/components/EditableTitle'
 import ListColumn from '@/components/Lists/ListColumn'
 import NoAccess from '@/components/NoAccess'
-import type { BoardData, Card } from '@/lib/db/types'
+import type { BoardData, Card, ChecklistItem } from '@/lib/db/types'
 import { useBoard } from '@/lib/hooks/useBoard'
+import { useHideFinished } from '@/lib/hooks/useHideFinished'
+import { useOpenCard } from '@/lib/hooks/useOpenCard'
 import { byPosition } from '@/lib/positions'
 
 /** The card being dragged, and where it would go in another list. */
@@ -35,7 +37,8 @@ interface Drag {
 
 export default function Board({ initialBoard }: { initialBoard: BoardData }) {
   const { board, isGone, isConnected, error, dismissError, ...actions } = useBoard(initialBoard)
-  const [openCardId, setOpenCardId] = useState<string | null>(null)
+  const { openCardId, openCard, closeCard, setHasEdits } = useOpenCard()
+  const [hideFinished, setHideFinished] = useHideFinished()
   const [drag, setDrag] = useState<Drag | null>(null)
 
   const sensors = useSensors(
@@ -52,10 +55,25 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
   const lists = useMemo(() => [...board.lists].sort(byPosition), [board.lists])
   const draggedCard = board.cards.find((card) => card.id === drag?.cardId)
 
+  const finishedCount = board.cards.filter((card) => card.is_done).length
+
+  const checklists = useMemo(() => {
+    const byCard = new Map<string, ChecklistItem[]>()
+    const inOrder = [...board.checklistItems].sort(
+      (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1)
+    )
+    for (const item of inOrder) {
+      byCard.set(item.card_id, [...(byCard.get(item.card_id) ?? []), item])
+    }
+    return byCard
+  }, [board.checklistItems])
+
   // The cards of each list in order, with a dragged card shown in the list it is over.
   const columns = useMemo(() => {
     const byList = new Map<string, Card[]>(lists.map((list) => [list.id, []]))
-    for (const card of [...board.cards].sort(byPosition)) byList.get(card.list_id)?.push(card)
+    for (const card of [...board.cards].sort(byPosition)) {
+      if (!hideFinished || !card.is_done) byList.get(card.list_id)?.push(card)
+    }
 
     const target = drag?.target
     if (target && draggedCard && byList.has(target.listId)) {
@@ -64,7 +82,7 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
       byList.get(target.listId)!.splice(target.index, 0, draggedCard)
     }
     return byList
-  }, [lists, board.cards, drag, draggedCard])
+  }, [lists, board.cards, hideFinished, drag, draggedCard])
 
   const listIdOf = (id: string) =>
     columns.has(id)
@@ -121,7 +139,8 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
   }
 
   function deleteList(id: string, name: string) {
-    const count = columns.get(id)?.length ?? 0
+    // Counts hidden cards too
+    const count = board.cards.filter((card) => card.list_id === id).length
     const cards = count === 1 ? ' and its card' : count > 1 ? ` and its ${count} cards` : ''
     if (window.confirm(`Delete the list "${name}"${cards}?`)) void actions.deleteList(id)
   }
@@ -132,6 +151,16 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
     <div className="board">
       <div className="board-header">
         <EditableTitle as="h1" label="Board" value={board.name} onSave={actions.renameBoard} />
+        {finishedCount > 0 && (
+          <button
+            type="button"
+            className="quiet hide-finished"
+            aria-pressed={hideFinished}
+            onClick={() => setHideFinished(!hideFinished)}
+          >
+            {hideFinished ? `Show ${finishedCount} finished` : 'Hide finished'}
+          </button>
+        )}
         <span className="status" data-connected={isConnected} role="status">
           {isConnected ? 'Live' : 'Connecting…'}
         </span>
@@ -162,11 +191,12 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
               list={list}
               cards={columns.get(list.id)!}
               members={board.members}
+              checklists={checklists}
               onRename={(name) => actions.renameList(list.id, name)}
               onDelete={() => deleteList(list.id, list.name)}
               onAddCard={(title) => actions.addCard(list.id, title)}
               onSetCardDone={actions.setCardDone}
-              onOpenCard={setOpenCardId}
+              onOpenCard={openCard}
             />
           ))}
           <AddForm
@@ -183,7 +213,11 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
                 <input type="checkbox" checked={draggedCard.is_done} readOnly />
               </span>
               <div className="card-body">
-                <CardFace card={draggedCard} members={board.members} />
+                <CardFace
+                  card={draggedCard}
+                  members={board.members}
+                  checklist={checklists.get(draggedCard.id)}
+                />
               </div>
             </div>
           )}
@@ -197,9 +231,16 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
           lists={lists}
           members={board.members}
           error={error}
+          checklist={checklists.get(openCardId) ?? []}
+          checklistActions={{
+            onAdd: (text) => actions.addChecklistItem(openCardId, text),
+            onSetDone: actions.setChecklistItemDone,
+            onDelete: actions.deleteChecklistItem,
+          }}
           onSave={(edits) => actions.saveCard(openCardId, edits)}
           onDelete={() => actions.deleteCard(openCardId)}
-          onClose={() => setOpenCardId(null)}
+          onEditsChange={setHasEdits}
+          onClose={closeCard}
         />
       )}
     </div>

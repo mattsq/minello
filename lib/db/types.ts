@@ -4,6 +4,7 @@ type Tables = Database['public']['Tables']
 
 export type List = Tables['lists']['Row']
 export type Card = Tables['cards']['Row']
+export type ChecklistItem = Tables['checklist_items']['Row']
 export type CardEdits = Pick<Card, 'title' | 'description' | 'due_on' | 'assignee_id' | 'list_id'>
 
 export interface Member {
@@ -19,6 +20,7 @@ export interface BoardData {
   members: Member[]
   lists: List[]
   cards: Card[]
+  checklistItems: ChecklistItem[]
 }
 
 export interface WorkspaceData {

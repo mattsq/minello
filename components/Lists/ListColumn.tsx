@@ -5,12 +5,14 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import AddForm from '@/components/AddForm'
 import EditableTitle from '@/components/EditableTitle'
 import SortableCard from '@/components/Cards/SortableCard'
-import type { Card, List, Member } from '@/lib/db/types'
+import type { Card, ChecklistItem, List, Member } from '@/lib/db/types'
 
 interface ListColumnProps {
   list: List
   cards: Card[]
   members: Member[]
+  /** Checklist items by card id. */
+  checklists: Map<string, ChecklistItem[]>
   onRename: (name: string) => Promise<boolean>
   onDelete: () => void
   onAddCard: (title: string) => Promise<boolean>
@@ -22,6 +24,7 @@ export default function ListColumn({
   list,
   cards,
   members,
+  checklists,
   onRename,
   onDelete,
   onAddCard,
@@ -53,6 +56,7 @@ export default function ListColumn({
               key={card.id}
               card={card}
               members={members}
+              checklist={checklists.get(card.id)}
               onSetDone={(isDone) => onSetCardDone(card.id, isDone)}
               onOpen={() => onOpenCard(card.id)}
             />

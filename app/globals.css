@@ -87,6 +87,10 @@ h2 {
 
 /* Controls */
 
+a {
+  color: var(--accent);
+}
+
 button,
 .button,
 input,
@@ -395,6 +399,12 @@ label > * {
   margin: 0.5rem 1rem 0;
 }
 
+.hide-finished {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
 .status {
   flex: none;
   color: var(--muted);
@@ -564,10 +574,78 @@ dialog::backdrop {
   background: var(--backdrop);
 }
 
-dialog form {
+.card-form {
   display: grid;
   gap: 1rem;
   padding: 1.25rem;
+}
+
+/* Always in reach, however long the checklist is */
+.card-form .actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1.25rem -1.25rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.links {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: -0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.checklist {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.checklist legend {
+  padding: 0 0 0.25rem;
+  font-weight: 500;
+}
+
+.checklist li {
+  display: flex;
+  align-items: center;
+}
+
+.checklist label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.checklist label input {
+  flex: none;
+}
+
+.checklist label span {
+  min-width: 0;
+}
+
+.checklist label:has(:checked) span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.checklist-add {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.checklist-add button {
+  flex: none;
 }
 
 .field-row {

@@ -20,6 +20,7 @@ const TABLES = [
   'boards',
   'lists',
   'cards',
+  'checklist_items',
 ] as const
 
 test('an outsider sees "no access" for a board', async ({ person }) => {
@@ -42,6 +43,9 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
       .insert({ workspace_id: workspace, email: uniqueEmail('someone') })
       .select()
   )
+  const item = must(
+    await owner.db.from('checklist_items').insert({ card_id: card.id, text: 'Item' }).select().single()
+  )
   const { db } = outsider
 
   for (const table of TABLES.filter((name) => name !== 'profiles')) {
@@ -55,6 +59,7 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
     addBoard: db.from('boards').insert({ workspace_id: workspace, name: 'x' }),
     addList: db.from('lists').insert({ board_id: board.id, name: 'x', position: 9 }),
     addCard: db.from('cards').insert({ list_id: list.id, title: 'x', position: 9 }),
+    addChecklistItem: db.from('checklist_items').insert({ card_id: card.id, text: 'x' }),
     moveCard: db.rpc('move_card', { card_id: card.id, to_list_id: list.id }),
   }
   for (const [name, attempt] of Object.entries(attempts)) {
@@ -63,10 +68,13 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
 
   // Updates and deletes of rows that one cannot see succeed, but touch nothing
   await db.from('cards').update({ title: 'x' }).eq('id', card.id)
+  await db.from('checklist_items').update({ is_done: true }).eq('id', item.id)
+  await db.from('checklist_items').delete().eq('id', item.id)
   await db.from('cards').delete().eq('id', card.id)
   await db.from('boards').delete().eq('id', board.id)
   await db.from('workspace_members').delete().eq('user_id', owner.id)
   expect(must(await owner.db.from('cards').select('title'))).toEqual([{ title: 'Secret' }])
+  expect(must(await owner.db.from('checklist_items').select('is_done'))).toEqual([{ is_done: false }])
 })
 
 test('a removed member cannot get back in', async ({ person }) => {
