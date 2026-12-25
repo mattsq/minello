@@ -1,0 +1,62 @@
+'use client'
+
+import { useDroppable } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import AddForm from '@/components/AddForm'
+import EditableTitle from '@/components/EditableTitle'
+import SortableCard from '@/components/Cards/SortableCard'
+import type { Card, List, Member } from '@/lib/db/types'
+
+interface ListColumnProps {
+  list: List
+  cards: Card[]
+  members: Member[]
+  onRename: (name: string) => Promise<boolean>
+  onDelete: () => void
+  onAddCard: (title: string) => Promise<boolean>
+  onOpenCard: (id: string) => void
+}
+
+export default function ListColumn({
+  list,
+  cards,
+  members,
+  onRename,
+  onDelete,
+  onAddCard,
+  onOpenCard,
+}: ListColumnProps) {
+  const { setNodeRef } = useDroppable({ id: list.id })
+
+  return (
+    <section ref={setNodeRef} className="list" aria-label={list.name} data-testid="list">
+      <div className="list-header">
+        <EditableTitle as="h2" label="List" value={list.name} onSave={onRename} />
+        <button
+          type="button"
+          className="quiet"
+          aria-label={`Delete list ${list.name}`}
+          onClick={onDelete}
+        >
+          ×
+        </button>
+      </div>
+      <div className="list-cards">
+        <SortableContext
+          items={cards.map((card) => card.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          {cards.map((card) => (
+            <SortableCard
+              key={card.id}
+              card={card}
+              members={members}
+              onOpen={() => onOpenCard(card.id)}
+            />
+          ))}
+        </SortableContext>
+      </div>
+      <AddForm prompt="Add a card" label="Card title" maxLength={500} keepOpen onAdd={onAddCard} />
+    </section>
+  )
+}
