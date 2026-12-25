@@ -95,9 +95,10 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
     return () => clearInterval(timer)
   }, [isReachable, refresh])
 
-  // Keep a copy on this device, for when there is no connection.
+  // Keep a copy on this device, for when there is no connection. Wait for moves to be
+  // saved first, because one that fails must not end up in the copy.
   useEffect(() => {
-    if (!isOffline && !isGone) saveBoard(board)
+    if (!isOffline && !isGone && unsavedMoves.current.size === 0) saveBoard(board)
   }, [board, isOffline, isGone])
 
   useEffect(() => {

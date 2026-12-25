@@ -41,8 +41,12 @@ export function savedBoards(): SavedBoard[] {
 }
 
 export function saveBoard(board: BoardData) {
+  // Live updates also bring in cards from other boards. Those must not stay behind here
+  // when we lose access to their own board.
+  const lists = new Set(board.lists.map((list) => list.id))
+  const cards = board.cards.filter((card) => lists.has(card.list_id))
   try {
-    const saved: SavedBoard = { board, savedAt: Date.now() }
+    const saved: SavedBoard = { board: { ...board, cards }, savedAt: Date.now() }
     localStorage.setItem(PREFIX + board.id, JSON.stringify(saved))
   } catch (cause) {
     console.warn('Could not save the board for offline use:', cause)

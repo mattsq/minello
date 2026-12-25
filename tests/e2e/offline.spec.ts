@@ -84,6 +84,7 @@ test('notices when the server cannot be reached although there is a network', as
   const owner = await person('owner')
   const board = await createBoard(owner, { 'To do': ['A', 'B'] })
   const page = await openBoard(owner, board.path)
+  await readyForOffline(page)
 
   await page.route('**/rest/v1/**', (route) => route.abort())
   await cardNamed(page, 'B').focus()
@@ -95,6 +96,15 @@ test('notices when the server cannot be reached although there is a network', as
 
   await expect(status(page)).toHaveText('Offline', { timeout: 20_000 })
   await expectCards(page, 'To do', ['A', 'B'])
+
+  // The copy does not have the move either, because it was never saved.
+  await page.context().setOffline(true)
+  const other = await page.context().newPage()
+  await other.goto(board.path)
+  await expectReadOnly(other)
+  await expectCards(other, 'To do', ['A', 'B'])
+  await other.close()
+  await page.context().setOffline(false)
 
   await page.unroute('**/rest/v1/**')
   await expect(status(page)).toHaveText('Live', { timeout: 20_000 })
@@ -172,4 +182,21 @@ test('losing access to a board removes its copy', async ({ person }) => {
   await page.goto(board.path)
   await expect(page.getByRole('heading', { name: 'You are offline' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Test board' })).toHaveCount(0)
+})
+
+test('a copy holds nothing from other boards', async ({ person }) => {
+  const owner = await person('owner')
+  const open = await createBoard(owner, { 'To do': [] })
+  const other = await createBoard(owner, { 'To do': [] })
+  const page = await openBoard(owner, open.path)
+
+  const add = async (list: { id: string }, title: string) =>
+    must(await admin.from('cards').insert({ list_id: list.id, title, position: 1 }).select())
+  await add(other.lists['To do'], 'From the other board')
+  await add(open.lists['To do'], 'From this board')
+  await expectCards(page, 'To do', ['From this board'])
+
+  const saved = await page.evaluate(() => JSON.stringify({ ...localStorage }))
+  expect(saved).toContain('From this board')
+  expect(saved).not.toContain('From the other board')
 })
