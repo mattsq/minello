@@ -451,11 +451,33 @@ label > * {
 }
 
 .card {
-  padding: 0.625rem 0.75rem;
+  display: flex;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
   overflow-wrap: anywhere;
+}
+
+/* The padding makes a target that a finger can hit */
+.card-check {
+  flex: none;
+  padding: 0.6875rem 0.5rem 0.6875rem 0.75rem;
+  cursor: pointer;
+}
+
+input[type='checkbox'] {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.card-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem 0.75rem 0.625rem 0.25rem;
+  border-radius: 6px;
   cursor: grab;
   /* Lets a long press start a drag instead of selecting text */
   touch-action: manipulation;
@@ -464,7 +486,7 @@ label > * {
   -webkit-touch-callout: none;
 }
 
-.card:focus-visible {
+.card-body:focus-visible {
   outline-offset: -2px;
 }
 
@@ -474,7 +496,15 @@ label > * {
 
 .card.overlay {
   box-shadow: 0 6px 16px var(--shadow);
+}
+
+.card.overlay .card-body {
   cursor: grabbing;
+}
+
+.card[data-done] .card-title {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .card-title {
@@ -498,6 +528,23 @@ label > * {
   margin-top: 0.375rem;
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+.due[data-urgency='overdue'],
+.due[data-urgency='today'] {
+  padding: 0 0.375rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.due[data-urgency='overdue'] {
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+
+.due[data-urgency='today'] {
+  background: var(--warning-surface);
+  color: var(--warning);
 }
 
 /* Card dialog */

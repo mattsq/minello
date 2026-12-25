@@ -31,9 +31,9 @@ export function useBoard(initial: BoardData) {
 
   // Goes up with every change, so refresh() can tell that what it fetched is out of date.
   const changeCount = useRef(0)
-  // Cards that we have moved on screen but not saved yet, with the number of moves waiting.
-  const unsavedMoves = useRef(new Map<string, number>())
-  const moveQueue = useRef<Promise<void>>(Promise.resolve())
+  // Cards that we have moved or ticked off on screen only, with the number of saves waiting.
+  const unsaved = useRef(new Map<string, number>())
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
 
   const change = useCallback((update: (board: BoardData) => BoardData) => {
     changeCount.current += 1
@@ -44,9 +44,9 @@ export function useBoard(initial: BoardData) {
   const mergeCard = useCallback((cards: Card[], incoming: Card): Card[] => {
     const current = cards.find((card) => card.id === incoming.id)
     if (current && Date.parse(incoming.updated_at) < Date.parse(current.updated_at)) return cards
-    if (current && unsavedMoves.current.has(incoming.id)) {
-      const { list_id, position } = current
-      return upsert(cards, { ...incoming, list_id, position })
+    if (current && unsaved.current.has(incoming.id)) {
+      const { list_id, position, is_done } = current
+      return upsert(cards, { ...incoming, list_id, position, is_done })
     }
     return upsert(cards, incoming)
   }, [])
@@ -213,37 +213,32 @@ export function useBoard(initial: BoardData) {
     return true
   }
 
-  /** Moves a card before another card, or to the end of the list. Shown at once, then saved. */
-  async function moveCard(id: string, listId: string, beforeId: string | null) {
-    const waiting = unsavedMoves.current
+  /** Shows a change to a card at once, then saves it. Puts the card back if that fails. */
+  function changeCard(
+    id: string,
+    action: string,
+    update: (card: Card, board: BoardData) => Card,
+    request: () => PromiseLike<{ data: Card | null; error: { message: string } | null }>
+  ): Promise<boolean> {
+    const waiting = unsaved.current
     waiting.set(id, (waiting.get(id) ?? 0) + 1)
-    change((b) => {
-      const others = b.cards.filter((card) => card.list_id === listId && card.id !== id)
-      const position = positionBefore(others, beforeId)
-      return {
-        ...b,
-        cards: b.cards.map((card) =>
-          card.id === id ? { ...card, list_id: listId, position } : card
-        ),
-      }
-    })
+    change((b) => ({
+      ...b,
+      cards: b.cards.map((card) => (card.id === id ? update(card, b) : card)),
+    }))
 
-    // One at a time, so that quick successive moves are saved in the order they were made.
-    const save = moveQueue.current.then(async () => {
-      const { data, error } = await supabase.rpc('move_card', {
-        card_id: id,
-        to_list_id: listId,
-        before_card_id: beforeId ?? undefined,
-      })
+    // One at a time, so that quick successive changes are saved in the order they were made.
+    const save = saveQueue.current.then(async () => {
+      const { data, error } = await request()
       const left = (waiting.get(id) ?? 1) - 1
       if (left > 0) waiting.set(id, left)
       else waiting.delete(id)
 
-      if (saved(error, 'move the card') && data) {
+      if (saved(error, action) && data) {
         change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
         return true
       }
-      // Put the card back where the database says it is.
+      // Put the card back the way the database has it.
       const { data: actual } = await supabase.from('cards').select().eq('id', id).maybeSingle()
       change((b) => ({
         ...b,
@@ -251,11 +246,38 @@ export function useBoard(initial: BoardData) {
       }))
       return false
     })
-    moveQueue.current = save.then(
+    saveQueue.current = save.then(
       () => undefined,
       () => undefined
     )
     return save
+  }
+
+  /** Moves a card before another card, or to the end of the list. */
+  function moveCard(id: string, listId: string, beforeId: string | null) {
+    return changeCard(
+      id,
+      'move the card',
+      (card, b) => {
+        const others = b.cards.filter((other) => other.list_id === listId && other.id !== id)
+        return { ...card, list_id: listId, position: positionBefore(others, beforeId) }
+      },
+      () =>
+        supabase.rpc('move_card', {
+          card_id: id,
+          to_list_id: listId,
+          before_card_id: beforeId ?? undefined,
+        })
+    )
+  }
+
+  function setCardDone(id: string, isDone: boolean) {
+    return changeCard(
+      id,
+      isDone ? 'finish the card' : 'reopen the card',
+      (card) => ({ ...card, is_done: isDone }),
+      () => supabase.from('cards').update({ is_done: isDone }).eq('id', id).select().single()
+    )
   }
 
   return {
@@ -272,5 +294,6 @@ export function useBoard(initial: BoardData) {
     saveCard,
     deleteCard,
     moveCard,
+    setCardDone,
   }
 }

@@ -165,6 +165,7 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
               onRename={(name) => actions.renameList(list.id, name)}
               onDelete={() => deleteList(list.id, list.name)}
               onAddCard={(title) => actions.addCard(list.id, title)}
+              onSetCardDone={actions.setCardDone}
               onOpenCard={setOpenCardId}
             />
           ))}
@@ -177,8 +178,13 @@ export default function Board({ initialBoard }: { initialBoard: BoardData }) {
         </div>
         <DragOverlay>
           {draggedCard && (
-            <div className="card overlay">
-              <CardFace card={draggedCard} members={board.members} />
+            <div className="card overlay" data-done={draggedCard.is_done || undefined}>
+              <span className="card-check">
+                <input type="checkbox" checked={draggedCard.is_done} readOnly />
+              </span>
+              <div className="card-body">
+                <CardFace card={draggedCard} members={board.members} />
+              </div>
             </div>
           )}
         </DragOverlay>

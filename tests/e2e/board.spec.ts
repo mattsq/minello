@@ -77,7 +77,7 @@ test('edits every field of a card', async ({ person }) => {
   const page = await openBoard(owner, board.path)
 
   await cardNamed(page, 'Old title').click()
-  await page.getByLabel('Title').fill('New title')
+  await page.getByRole('dialog').getByLabel('Title').fill('New title')
   await page.getByLabel('Description').fill('Some details')
   await page.getByLabel('Due date').fill('2030-12-31')
   await page.getByLabel('Assignee').selectOption(partner.email)
@@ -99,7 +99,7 @@ test('opens and closes a card with the keyboard', async ({ person }) => {
   const board = await createBoard(owner, { 'To do': ['Card'] })
   const page = await openBoard(owner, board.path)
 
-  await cardNamed(page, 'Card').focus()
+  await cardNamed(page, 'Card').getByRole('button').focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -197,4 +197,45 @@ test.describe('with two people on the same board', () => {
     await expect(page.getByLabel('Description')).toHaveValue('A long thought')
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
+})
+
+test('ticks a card off and back on', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { 'To do': ['Dishes'] })
+  const page = await openBoard(owner, board.path)
+  const isDone = async () =>
+    must(await admin.from('cards').select().eq('id', board.cards.Dishes.id).single()).is_done
+
+  const checkbox = page.getByRole('checkbox', { name: 'Finished: Dishes' })
+  await checkbox.click()
+  await expect(checkbox).toBeChecked()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect.poll(isDone).toBe(true)
+  await page.reload()
+  await expect(checkbox).toBeChecked()
+
+  // With the keyboard, where Space on the rest of the card picks it up instead
+  await checkbox.focus()
+  await page.keyboard.press('Space')
+  await expect(checkbox).not.toBeChecked()
+  await expect.poll(isDone).toBe(false)
+})
+
+test('due dates stand out when they are close', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { 'To do': ['Late', 'Now', 'Soon', 'Far', 'Finished'] })
+  const dueOn = { Late: '2030-05-31', Now: '2030-06-01', Soon: '2030-06-02', Far: '2030-06-03' }
+  for (const [title, due_on] of Object.entries({ ...dueOn, Finished: '2030-05-31' })) {
+    const edits = { due_on, is_done: title === 'Finished' }
+    must(await owner.db.from('cards').update(edits).eq('id', board.cards[title].id).select())
+  }
+  const page = await owner.openPage()
+  await page.clock.setFixedTime(new Date(2030, 5, 1, 12))
+  await page.goto(board.path)
+
+  await expect(cardNamed(page, 'Late')).toContainText('Overdue · 31 May 2030')
+  await expect(cardNamed(page, 'Now').locator('.due')).toHaveText('Today')
+  await expect(cardNamed(page, 'Soon').locator('.due')).toHaveText('Tomorrow')
+  await expect(cardNamed(page, 'Far').locator('.due')).toHaveText('Due 3 Jun 2030')
+  await expect(cardNamed(page, 'Finished').locator('.due')).toHaveText('Due 31 May 2030')
 })

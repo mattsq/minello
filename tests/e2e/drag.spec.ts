@@ -75,7 +75,7 @@ test('moves a card with the keyboard', async ({ person }) => {
   const board = await createBoard(owner, { 'To do': ['A', 'B'] })
   const page = await openBoard(owner, board.path)
 
-  await cardNamed(page, 'A').focus()
+  await cardNamed(page, 'A').getByRole('button').focus()
   await page.keyboard.press('Space')
   await expect(cardNamed(page, 'A').first()).toHaveAttribute('data-dragging')
   await page.waitForTimeout(100) // dnd-kit listens for arrow keys one tick later
