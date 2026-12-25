@@ -30,6 +30,14 @@ export function useOpenCard() {
     return () => window.removeEventListener('popstate', onBackOrForward)
   }, [openCardId, hasEdits])
 
+  // On a card opened by a link, Back leaves the board at once, before we could ask about
+  // edits. So once there are some, add the step that opening the card here would have added.
+  useEffect(() => {
+    if (!hasEdits || !openCardId || window.history.state?.openedCard) return
+    window.history.replaceState(null, '', window.location.pathname)
+    window.history.pushState({ openedCard: true }, '', `?card=${openCardId}`)
+  }, [hasEdits, openCardId])
+
   // Closing or reloading the page
   useEffect(() => {
     if (!hasEdits) return

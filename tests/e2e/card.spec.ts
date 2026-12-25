@@ -23,13 +23,16 @@ test('hides finished cards, and remembers that', async ({ person }) => {
   await expectCards(page, 'To do', ['Laundry'])
 
   // Deleting the list says how many cards go, including the hidden one
-  let question = ''
-  page.once('dialog', (dialog) => {
-    question = dialog.message()
-    void dialog.dismiss()
-  })
-  await page.getByRole('button', { name: 'Delete list To do' }).click()
-  expect(question).toContain('2 cards')
+  await page.getByRole('button', { name: 'Options for list To do' }).click()
+  await page.getByRole('button', { name: 'Delete list' }).click()
+  await expect(page.getByText('Deleted the list "To do" and its 2 cards.')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expectCards(page, 'To do', ['Laundry'])
+
+  // A search finds finished cards as well
+  await page.getByLabel('Search cards').fill('dish')
+  await expectCards(page, 'To do', ['Dishes'])
+  await page.getByLabel('Search cards').fill('')
 
   await page.getByRole('button', { name: 'Show 1 finished' }).click()
   await expectCards(page, 'To do', ['Dishes', 'Laundry'])

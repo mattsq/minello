@@ -31,6 +31,7 @@ app/
   app/board/[boardId]/ # one board
   app/profile/         # choosing your name
   offline/             # stands in for any page that cannot be reached
+  app/tasks/           # my tasks
   globals.css          # all styles
 components/            # Board, Boards, Lists, Cards, Header, Offline, shared forms
 lib/
@@ -116,6 +117,7 @@ local Supabase.
 ### Pages
 - `/login` — email input → sends a link and a code
 - `/app/boards` — every workspace, with its boards, members and invites
+- `/app/tasks` — unfinished cards assigned to you on every board, soonest first
 - `/app/profile` — choose the name that others see
 - `/app/board/[boardId]` — Trello-ish view: lists horizontally, cards vertically
 

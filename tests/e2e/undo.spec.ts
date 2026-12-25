@@ -30,6 +30,30 @@ test('undoes deleting a card, for everybody', async ({ person }) => {
   await expectSavedCards(page, board.lists['To do'], ['A', 'B', 'C'])
 })
 
+test('undoing brings a checklist back too', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { 'To do': ['Shopping'] })
+  const card_id = board.cards.Shopping.id
+  must(
+    await owner.db
+      .from('checklist_items')
+      .insert([{ card_id, text: 'Milk' }, { card_id, text: 'Eggs' }])
+      .select()
+  )
+  must(
+    await owner.db.from('checklist_items').update({ is_done: true }).eq('text', 'Milk').select()
+  )
+  const page = await openBoard(owner, board.path)
+
+  await cardNamed(page, 'Shopping').click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expectCards(page, 'To do', [])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(cardNamed(page, 'Shopping')).toContainText('1/2 done')
+  await page.reload()
+  await expect(cardNamed(page, 'Shopping')).toContainText('1/2 done')
+})
+
 test('undoes deleting a list with its cards', async ({ person }) => {
   const owner = await person('owner')
   const board = await createBoard(owner, { One: ['A', 'B'], Two: ['C'] })

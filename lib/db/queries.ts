@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 import { assignColors, displayName } from '@/lib/people'
-import type { BoardData, Member, WorkspaceData } from './types'
+import type { BoardData, Member, Task, WorkspaceData } from './types'
 
 type Client = SupabaseClient<Database>
 
@@ -87,5 +87,26 @@ export async function fetchWorkspaces(supabase: Client): Promise<WorkspaceData[]
     members: toMembers(workspace.workspace_members),
     invites: workspace.workspace_invites,
     boards: workspace.boards,
+  }))
+}
+
+/** Loads the unfinished cards assigned to somebody on every board, soonest first and undated ones last. */
+export async function fetchTasks(supabase: Client, userId: string): Promise<Task[]> {
+  const { data, error } = await supabase
+    .from('cards')
+    .select('*, lists(name, boards(id, name))')
+    .eq('assignee_id', userId)
+    .eq('is_done', false)
+    .order('due_on', { nullsFirst: false })
+    .order('created_at')
+    .order('id')
+
+  if (error) throw new Error(`Could not load your tasks: ${error.message}`)
+
+  return data.map(({ lists: list, ...card }) => ({
+    ...card,
+    listName: list.name,
+    boardId: list.boards.id,
+    boardName: list.boards.name,
   }))
 }

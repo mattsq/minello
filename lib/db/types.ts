@@ -27,6 +27,9 @@ export interface BoardData {
   checklistItems: ChecklistItem[]
 }
 
+/** A card assigned to the caller, with where it is. */
+export type Task = Card & { listName: string; boardId: string; boardName: string }
+
 export interface WorkspaceData {
   id: string
   name: string

@@ -24,6 +24,9 @@ export default function Header({ name }: { name: string }) {
   return (
     <header className="header">
       <Link href="/app/boards">FamilyBoard</Link>
+      <Link href="/app/tasks" className="header-link">
+        My tasks
+      </Link>
       <Link href="/app/profile" className="header-name" title="Your profile" data-testid="user-name">
         {name}
       </Link>

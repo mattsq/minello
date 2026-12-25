@@ -10,6 +10,7 @@ it is built with Next.js and Supabase.
 - Search the cards of a board
 - Undo deleting a card, list or board
 - Changes by other people appear live
+- My tasks shows the cards assigned to you on every board, soonest first
 - Everyone chooses the name that the others see
 - Without a connection, boards opened before on the device can still be read
 - Light or dark, following the device
@@ -60,6 +61,7 @@ running, they use it.
 | `undo.spec.ts` | Undoing deletions |
 | `phone.spec.ts` | Dragging and scrolling by touch, fitting a small screen |
 | `profile.spec.ts` | Names and the coloured initials on cards |
+| `tasks.spec.ts` | My tasks |
 | `workspaces.spec.ts` | Invites, members, several workspaces |
 | `security.spec.ts` | Database access rules, tested directly against the API |
 | `offline.spec.ts` | Read-only boards without a connection, and removing the saved copies |

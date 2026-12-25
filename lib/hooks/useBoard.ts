@@ -356,9 +356,8 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
     // One at a time, so that quick successive changes are saved in the order they were made.
     const save = saveQueue.current.then(async () => {
       const { data, error } = await request()
-      countUnsaved(id, -1)
-
       if (saved(error, action) && data) {
+        countUnsaved(id, -1)
         change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
         return true
       }
@@ -366,6 +365,8 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
       const lookup = await supabase.from('cards').select().eq('id', id).maybeSingle()
       // Without a connection we cannot ask, so put it back the way it was on screen.
       const actual = lookup.error ? original : lookup.data
+      // Not before the lookup, or the failed change could end up in the saved copy meanwhile.
+      countUnsaved(id, -1)
       change((b) => ({
         ...b,
         cards: actual ? upsert(b.cards, actual) : b.cards.filter((card) => card.id !== id),
