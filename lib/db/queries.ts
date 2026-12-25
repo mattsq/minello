@@ -1,17 +1,43 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
-import type { BoardData, Member, WorkspaceData } from './types'
+import { assignColors, displayName } from '@/lib/people'
+import type { BoardData, Member, Task, WorkspaceData } from './types'
 
 type Client = SupabaseClient<Database>
 
-const MEMBERS = 'workspace_members(user_id, role, created_at, profiles(email))'
+const MEMBERS = 'workspace_members(user_id, role, created_at, profiles(email, name))'
 
-function toMembers(
-  rows: { user_id: string; role: string; created_at: string; profiles: { email: string } }[]
-): Member[] {
-  return [...rows]
-    .sort((a, b) => a.created_at.localeCompare(b.created_at))
-    .map((row) => ({ id: row.user_id, role: row.role, email: row.profiles.email }))
+interface MemberRow {
+  user_id: string
+  role: string
+  created_at: string
+  profiles: { email: string; name: string | null }
+}
+
+function toMembers(rows: MemberRow[]): Member[] {
+  const sorted = [...rows].sort(
+    (a, b) => a.created_at.localeCompare(b.created_at) || a.user_id.localeCompare(b.user_id)
+  )
+  const colors = assignColors(sorted.map((row) => row.user_id))
+  return sorted.map(({ user_id, role, profiles }, index) => ({
+    id: user_id,
+    role,
+    email: profiles.email,
+    name: displayName(profiles),
+    color: colors[index],
+  }))
+}
+
+/** Loads the caller's own profile. The name is null until they choose one. */
+export async function fetchProfile(supabase: Client, userId: string) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, email, name')
+    .eq('id', userId)
+    .single()
+
+  if (error) throw new Error(`Could not load your profile: ${error.message}`)
+  return data
 }
 
 /**
@@ -21,7 +47,7 @@ function toMembers(
 export async function fetchBoard(supabase: Client, boardId: string): Promise<BoardData | null> {
   const { data, error } = await supabase
     .from('boards')
-    .select(`id, name, workspaces(name, ${MEMBERS}), lists(*, cards(*))`)
+    .select(`id, name, workspaces(name, ${MEMBERS}), lists(*, cards(*, checklist_items(*)))`)
     .eq('id', boardId)
     .maybeSingle()
 
@@ -32,13 +58,15 @@ export async function fetchBoard(supabase: Client, boardId: string): Promise<Boa
   }
   if (!data) return null
 
+  const cards = data.lists.flatMap((list) => list.cards)
   return {
     id: data.id,
     name: data.name,
     workspaceName: data.workspaces.name,
     members: toMembers(data.workspaces.workspace_members),
     lists: data.lists,
-    cards: data.lists.flatMap((list) => list.cards),
+    cards,
+    checklistItems: cards.flatMap((card) => card.checklist_items),
   }
 }
 
@@ -59,5 +87,26 @@ export async function fetchWorkspaces(supabase: Client): Promise<WorkspaceData[]
     members: toMembers(workspace.workspace_members),
     invites: workspace.workspace_invites,
     boards: workspace.boards,
+  }))
+}
+
+/** Loads the unfinished cards assigned to somebody on every board, soonest first and undated ones last. */
+export async function fetchTasks(supabase: Client, userId: string): Promise<Task[]> {
+  const { data, error } = await supabase
+    .from('cards')
+    .select('*, lists(name, boards(id, name))')
+    .eq('assignee_id', userId)
+    .eq('is_done', false)
+    .order('due_on', { nullsFirst: false })
+    .order('created_at')
+    .order('id')
+
+  if (error) throw new Error(`Could not load your tasks: ${error.message}`)
+
+  return data.map(({ lists: list, ...card }) => ({
+    ...card,
+    listName: list.name,
+    boardId: list.boards.id,
+    boardName: list.boards.name,
   }))
 }

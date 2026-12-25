@@ -20,6 +20,7 @@ const TABLES = [
   'boards',
   'lists',
   'cards',
+  'checklist_items',
 ] as const
 
 test('an outsider sees "no access" for a board', async ({ person }) => {
@@ -42,6 +43,9 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
       .insert({ workspace_id: workspace, email: uniqueEmail('someone') })
       .select()
   )
+  const item = must(
+    await owner.db.from('checklist_items').insert({ card_id: card.id, text: 'Item' }).select().single()
+  )
   const { db } = outsider
 
   for (const table of TABLES.filter((name) => name !== 'profiles')) {
@@ -55,7 +59,12 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
     addBoard: db.from('boards').insert({ workspace_id: workspace, name: 'x' }),
     addList: db.from('lists').insert({ board_id: board.id, name: 'x', position: 9 }),
     addCard: db.from('cards').insert({ list_id: list.id, title: 'x', position: 9 }),
+    addChecklistItem: db.from('checklist_items').insert({ card_id: card.id, text: 'x' }),
     moveCard: db.rpc('move_card', { card_id: card.id, to_list_id: list.id }),
+    moveList: db.rpc('move_list', { list_id: list.id }),
+    deleteBoard: db.rpc('delete_item', { item_type: 'board', item_id: board.id }),
+    deleteList: db.rpc('delete_item', { item_type: 'list', item_id: list.id }),
+    deleteCard: db.rpc('delete_item', { item_type: 'card', item_id: card.id }),
   }
   for (const [name, attempt] of Object.entries(attempts)) {
     expect((await attempt).error, name).not.toBeNull()
@@ -63,10 +72,35 @@ test('an outsider can neither read, change nor join a workspace', async ({ perso
 
   // Updates and deletes of rows that one cannot see succeed, but touch nothing
   await db.from('cards').update({ title: 'x' }).eq('id', card.id)
+  await db.from('checklist_items').update({ is_done: true }).eq('id', item.id)
+  await db.from('checklist_items').delete().eq('id', item.id)
   await db.from('cards').delete().eq('id', card.id)
   await db.from('boards').delete().eq('id', board.id)
   await db.from('workspace_members').delete().eq('user_id', owner.id)
   expect(must(await owner.db.from('cards').select('title'))).toEqual([{ title: 'Secret' }])
+  expect(must(await owner.db.from('checklist_items').select('is_done'))).toEqual([{ is_done: false }])
+})
+
+test('only the person who deleted something can restore it, while they are a member', async ({
+  person,
+}) => {
+  const [owner, member] = [await person('owner'), await person('member')]
+  const board = await createBoard(owner, { 'To do': ['Card'] })
+  await addMember(board.workspaceId, member)
+  const trashId = must(
+    await member.db.rpc('delete_item', { item_type: 'card', item_id: board.cards.Card.id })
+  )
+
+  expect((await member.db.from('trash').select()).error).not.toBeNull()
+  expect((await owner.db.rpc('restore_item', { trash_id: trashId })).error).not.toBeNull()
+  must(await owner.db.from('workspace_members').delete().eq('user_id', member.id).select())
+  expect((await member.db.rpc('restore_item', { trash_id: trashId })).error).not.toBeNull()
+  expect(must(await owner.db.from('cards').select())).toEqual([])
+
+  await addMember(board.workspaceId, member)
+  expect((await member.db.rpc('restore_item', { trash_id: trashId })).error).toBeNull()
+  // The very same card, still credited to whoever made it
+  expect(must(await owner.db.from('cards').select())).toEqual([board.cards.Card])
 })
 
 test('a removed member cannot get back in', async ({ person }) => {
@@ -101,6 +135,24 @@ test('an editor cannot take over the workspace', async ({ person }) => {
   expect(members.find(({ user_id }) => user_id === owner.id)?.role).toBe('owner')
   expect(members.find(({ user_id }) => user_id === editor.id)?.role).toBe('editor')
   expect(must(await owner.db.from('workspaces').select('name').single()).name).not.toBe('Mine')
+})
+
+test('people can change their own name, and nothing else in a profile', async ({ person }) => {
+  const [owner, member] = [await person('owner'), await person('member')]
+  const board = await createBoard(owner, {})
+  await addMember(board.workspaceId, member)
+  const rename = (id: string, name: string) =>
+    member.db.from('profiles').update({ name }).eq('id', id).select('name')
+
+  expect(must(await rename(member.id, 'Mo'))).toEqual([{ name: 'Mo' }])
+  // A fellow member's profile can be read, but an update touches nothing
+  expect(must(await rename(owner.id, 'Hacked'))).toEqual([])
+  for (const name of ['', '   ', ' Mo', 'x'.repeat(51)]) {
+    expect((await rename(member.id, name)).error, `"${name}"`).not.toBeNull()
+  }
+  // An invite is claimed by email address, so a copy of it must not be editable either
+  const newEmail = await member.db.from('profiles').update({ email: owner.email }).eq('id', member.id)
+  expect(newEmail.error).not.toBeNull()
 })
 
 test('nobody can sign their work as someone else', async ({ person }) => {

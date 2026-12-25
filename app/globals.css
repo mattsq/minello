@@ -1,13 +1,50 @@
+/* Every colour lives here, once for light and once for dark, so that rules never need
+   to know which one is showing. The header is dark in both. */
 :root {
   --text: #1f2937;
   --muted: #5b6472;
   --line: #d6dae1;
   --surface: #ffffff;
   --page: #f1f3f6;
+  --list: #e2e6ec;
+  --hover: rgb(0 0 0 / 6%);
   --accent: #2563eb;
+  --on-accent: #ffffff;
   --danger: #b42318;
+  --danger-line: #f0b4ae;
+  --danger-surface: #fdecea;
+  --warning: #7a4d00;
+  --warning-line: #e3c878;
+  --warning-surface: #fff8e1;
+  --success: #047857;
+  --shadow: rgb(0 0 0 / 20%);
+  --backdrop: rgb(0 0 0 / 50%);
   --radius: 8px;
   color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e5e7eb;
+    --muted: #a3adbb;
+    --line: #3b4657;
+    --surface: #242e3d;
+    --page: #0d121b;
+    --list: #18202c;
+    --hover: rgb(255 255 255 / 9%);
+    --accent: #7ab0ff;
+    --on-accent: #0b1424;
+    --danger: #ff9d94;
+    --danger-line: #7d3a35;
+    --danger-surface: #3a1d1c;
+    --warning: #f5cf73;
+    --warning-line: #6e5820;
+    --warning-surface: #332a12;
+    --success: #4ad3a0;
+    --shadow: rgb(0 0 0 / 60%);
+    --backdrop: rgb(0 0 0 / 65%);
+    color-scheme: dark;
+  }
 }
 
 * {
@@ -50,6 +87,10 @@ h2 {
 
 /* Controls */
 
+a {
+  color: var(--accent);
+}
+
 button,
 .button,
 input,
@@ -78,7 +119,7 @@ button:disabled {
 .primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .danger {
@@ -132,14 +173,14 @@ label > * {
 
 .notice {
   padding: 0.625rem 0.75rem;
-  border: 1px solid #e3c878;
+  border: 1px solid var(--warning-line);
   border-radius: var(--radius);
-  background: #fff8e1;
+  background: var(--warning-surface);
 }
 
 .notice.error {
-  border-color: #f0b4ae;
-  background: #fdecea;
+  border-color: var(--danger-line);
+  background: var(--danger-surface);
   color: var(--danger);
 }
 
@@ -180,8 +221,76 @@ label > * {
   .add-button:hover,
   .quiet:hover,
   .title button:hover {
-    background: rgb(0 0 0 / 6%);
+    background: var(--hover);
   }
+}
+
+/* Menu */
+
+.menu {
+  position: relative;
+  flex: none;
+}
+
+.menu-items {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 0;
+  display: grid;
+  width: max-content;
+  min-width: 10rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 16px var(--shadow);
+}
+
+.menu-items button {
+  min-height: 2.75rem;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+
+/* "Undo" message */
+
+.undo {
+  position: fixed;
+  z-index: 20;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 1rem;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.undo-message {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 32rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: var(--radius);
+  /* The reverse of the page, so that it stands out in light and in dark */
+  background: var(--text);
+  color: var(--surface);
+  box-shadow: 0 6px 16px var(--shadow);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.undo-message button {
+  flex: none;
+  border-color: currentcolor;
+  background: none;
+}
+
+.undo-message .quiet {
+  border-color: transparent;
+  color: inherit;
 }
 
 /* Page frame */
@@ -208,7 +317,7 @@ label > * {
   color: #fff;
 }
 
-.header a {
+.header a:first-child {
   color: inherit;
   font-size: 1.125rem;
   font-weight: 700;
@@ -222,7 +331,13 @@ label > * {
   background: none;
 }
 
-.header-email {
+.header a.header-link {
+  flex: none;
+  color: inherit;
+  text-decoration: none;
+}
+
+.header-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -261,6 +376,51 @@ label > * {
 .login form {
   display: grid;
   gap: 1rem;
+}
+
+.name-form {
+  display: grid;
+  gap: 1rem;
+}
+
+/* People */
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.person-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* My tasks */
+
+.tasks {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tasks a {
+  color: inherit;
+  text-decoration: none;
 }
 
 /* Boards page */
@@ -314,10 +474,16 @@ label > * {
   border-bottom: 1px solid var(--line);
 }
 
-.member-email {
+.member-name {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.member-email {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .badge {
@@ -343,19 +509,51 @@ label > * {
 
 .board-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
   padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 
-.board-error {
+.board-header .title {
+  flex: 1;
+}
+
+.search {
+  flex: 0 1 16rem;
+}
+
+/* On a phone, search gets its own row below the name. */
+@media (max-width: 40rem) {
+  .search {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+.search-result {
+  padding: 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.search-result:not(:empty) {
+  padding-top: 0.5rem;
+}
+
+.board-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin: 0.5rem 1rem 0;
+}
+
+.hide-finished {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.875rem;
 }
 
 .status {
@@ -374,8 +572,13 @@ label > * {
   content: '';
 }
 
-.status[data-connected='true'] {
-  color: #047857;
+.status[data-status='Live'] {
+  color: var(--success);
+}
+
+.status[data-status='Offline'] {
+  color: var(--warning);
+  font-weight: 600;
 }
 
 .lists {
@@ -397,10 +600,21 @@ label > * {
   max-height: 100%;
   padding: 0.5rem;
   border-radius: var(--radius);
-  background: #e2e6ec;
+  background: var(--list);
+}
+
+.list[data-dragging] {
+  z-index: 1;
+  box-shadow: 0 6px 16px var(--shadow);
 }
 
 .list-header {
+  cursor: grab;
+  /* Lets a long press start a drag instead of selecting text */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -414,11 +628,33 @@ label > * {
 }
 
 .card {
-  padding: 0.625rem 0.75rem;
+  display: flex;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
   overflow-wrap: anywhere;
+}
+
+/* The padding makes a target that a finger can hit */
+.card-check {
+  flex: none;
+  padding: 0.6875rem 0.5rem 0.6875rem 0.75rem;
+  cursor: pointer;
+}
+
+input[type='checkbox'] {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.card-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem 0.75rem 0.625rem 0.25rem;
+  border-radius: 6px;
   cursor: grab;
   /* Lets a long press start a drag instead of selecting text */
   touch-action: manipulation;
@@ -427,7 +663,7 @@ label > * {
   -webkit-touch-callout: none;
 }
 
-.card:focus-visible {
+.card-body:focus-visible {
   outline-offset: -2px;
 }
 
@@ -436,8 +672,16 @@ label > * {
 }
 
 .card.overlay {
-  box-shadow: 0 6px 16px rgb(0 0 0 / 20%);
+  box-shadow: 0 6px 16px var(--shadow);
+}
+
+.card.overlay .card-body {
   cursor: grabbing;
+}
+
+.card[data-done] .card-title {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .card-title {
@@ -463,6 +707,23 @@ label > * {
   font-size: 0.8125rem;
 }
 
+.due[data-urgency='overdue'],
+.due[data-urgency='today'] {
+  padding: 0 0.375rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.due[data-urgency='overdue'] {
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+
+.due[data-urgency='today'] {
+  background: var(--warning-surface);
+  color: var(--warning);
+}
+
 /* Card dialog */
 
 dialog {
@@ -472,17 +733,86 @@ dialog {
   border: 0;
   border-radius: var(--radius);
   color: inherit;
+  background: var(--surface);
   overflow: auto;
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: var(--backdrop);
 }
 
-dialog form {
+.card-form {
   display: grid;
   gap: 1rem;
   padding: 1.25rem;
+}
+
+/* Always in reach, however long the checklist is */
+.card-form .actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1.25rem -1.25rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.links {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: -0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.checklist {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.checklist legend {
+  padding: 0 0 0.25rem;
+  font-weight: 500;
+}
+
+.checklist li {
+  display: flex;
+  align-items: center;
+}
+
+.checklist label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.checklist label input {
+  flex: none;
+}
+
+.checklist label span {
+  min-width: 0;
+}
+
+.checklist label:has(:checked) span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.checklist-add {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.checklist-add button {
+  flex: none;
 }
 
 .field-row {

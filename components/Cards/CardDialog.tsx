@@ -1,17 +1,26 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardEdits, List, Member } from '@/lib/db/types'
+import type { Card, CardEdits, ChecklistItem, List, Member } from '@/lib/db/types'
+import { DISCARD_QUESTION } from '@/lib/hooks/useOpenCard'
+import { useReadOnly } from '@/lib/hooks/useReadOnly'
+import { splitLinks } from '@/lib/links'
+import Checklist, { type ChecklistActions } from './Checklist'
+import { ExternalLink } from './LinkedText'
 
 interface CardDialogProps {
   /** The card as it is now, or undefined once somebody has deleted it. */
   card: Card | undefined
   lists: List[]
   members: Member[]
+  checklist: ChecklistItem[]
+  checklistActions: ChecklistActions
   /** Says why the last save failed. The page behind the dialog cannot show it. */
   error: string | null
   onSave: (edits: Partial<CardEdits>) => Promise<boolean>
   onDelete: () => Promise<boolean>
+  /** Says whether closing now would lose something. */
+  onEditsChange: (hasEdits: boolean) => void
   onClose: () => void
 }
 
@@ -22,13 +31,18 @@ export default function CardDialog({
   card: liveCard,
   lists,
   members,
+  checklist,
+  checklistActions,
   error,
   onSave,
   onDelete,
+  onEditsChange,
   onClose,
 }: CardDialogProps) {
+  const isReadOnly = useReadOnly()
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<Draft>({})
+  const [newItem, setNewItem] = useState('')
   const [isBusy, setIsBusy] = useState(false)
 
   // Keep showing the last version if the card is deleted, so nobody loses what they typed.
@@ -39,6 +53,15 @@ export default function CardDialog({
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
+
+  const keys = Object.keys(draft) as (keyof CardEdits)[]
+  const edited = keys.filter((key) => draft[key]!.value !== card?.[key])
+  const hasEdits = edited.length > 0 || newItem.trim() !== ''
+
+  useEffect(() => {
+    onEditsChange(hasEdits)
+    return () => onEditsChange(false)
+  }, [hasEdits, onEditsChange])
 
   if (!card) return null
 
@@ -52,26 +75,37 @@ export default function CardDialog({
       [key]: { value: next, before: previous[key] ? previous[key]!.before : card[key] },
     }))
 
-  const keys = Object.keys(draft) as (keyof CardEdits)[]
-  const edited = keys.filter((key) => draft[key]!.value !== card[key])
   const conflicts = edited.filter((key) => draft[key]!.before !== card[key])
 
+  // If the connection drops during an edit, let people finish it and save it later.
+  const isLocked = isReadOnly && !hasEdits
+
   function mayClose() {
-    return edited.length === 0 || window.confirm('Discard your changes to this card?')
+    return !hasEdits || window.confirm(DISCARD_QUESTION)
+  }
+
+  async function addItem() {
+    const text = newItem.trim()
+    if (!text) return true
+    // Cleared first, so that the next item can be typed while this one is saved.
+    setNewItem('')
+    const isAdded = await checklistActions.onAdd(text)
+    if (!isAdded) setNewItem((typed) => [text, typed].filter(Boolean).join(' '))
+    return isAdded
   }
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
     const edits = Object.fromEntries(edited.map((key) => [key, draft[key]!.value]))
-    if (edited.length === 0) return onClose()
+    if (!hasEdits) return onClose()
     setIsBusy(true)
-    const isSaved = await onSave(edits)
+    // Somebody who typed an item and then pressed Save wants that item too.
+    const isSaved = (await addItem()) && (edited.length === 0 || (await onSave(edits)))
     setIsBusy(false)
     if (isSaved) onClose()
   }
 
   async function remove() {
-    if (!window.confirm(`Delete the card "${card!.title}"?`)) return
     setIsBusy(true)
     const isDeleted = await onDelete()
     setIsBusy(false)
@@ -86,6 +120,7 @@ export default function CardDialog({
     list_id: 'list',
   }
   const assigneeId = value('assignee_id')
+  const links = splitLinks(value('description') ?? '').filter((part) => part.href)
 
   return (
     <dialog
@@ -100,7 +135,14 @@ export default function CardDialog({
         if (event.target === dialog.current && mayClose()) onClose()
       }}
     >
-      <form onSubmit={save}>
+      <form
+        id="add-item"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void addItem()
+        }}
+      />
+      <form className="card-form" onSubmit={save}>
         <h2 id="card-dialog-title">Edit card</h2>
 
         {!liveCard && (
@@ -114,6 +156,13 @@ export default function CardDialog({
             replaces their version with yours.
           </p>
         )}
+        {isReadOnly && (
+          <p className="notice">
+            {isLocked
+              ? 'You are offline, so you cannot change this card.'
+              : 'You are offline. Keep this open, and save when you are connected again.'}
+          </p>
+        )}
         {error && (
           <p className="notice error" role="alert">
             {error}
@@ -125,6 +174,7 @@ export default function CardDialog({
           <input
             required
             maxLength={500}
+            readOnly={isLocked}
             value={value('title')}
             onChange={(event) => edit('title', event.target.value)}
           />
@@ -134,22 +184,46 @@ export default function CardDialog({
           <textarea
             rows={5}
             maxLength={20000}
+            readOnly={isLocked}
             value={value('description') ?? ''}
             onChange={(event) => edit('description', event.target.value || null)}
           />
         </label>
+        {links.length > 0 && (
+          <ul className="links" aria-label="Links in the description">
+            {links.map(({ text, href }, index) => (
+              <li key={index}>
+                <ExternalLink href={href!}>{text}</ExternalLink>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Checklist
+          items={checklist}
+          newItem={newItem}
+          onNewItemChange={setNewItem}
+          addFormId="add-item"
+          isDisabled={!liveCard}
+          onSetDone={checklistActions.onSetDone}
+          onDelete={checklistActions.onDelete}
+        />
         <div className="field-row">
           <label>
             Due date
             <input
               type="date"
+              disabled={isLocked}
               value={value('due_on') ?? ''}
               onChange={(event) => edit('due_on', event.target.value || null)}
             />
           </label>
           <label>
             List
-            <select value={value('list_id')} onChange={(event) => edit('list_id', event.target.value)}>
+            <select
+              disabled={isLocked}
+              value={value('list_id')}
+              onChange={(event) => edit('list_id', event.target.value)}
+            >
               {lists.map((list) => (
                 <option key={list.id} value={list.id}>
                   {list.name}
@@ -161,6 +235,7 @@ export default function CardDialog({
         <label>
           Assignee
           <select
+            disabled={isLocked}
             value={assigneeId ?? ''}
             onChange={(event) => edit('assignee_id', event.target.value || null)}
           >
@@ -170,7 +245,9 @@ export default function CardDialog({
             )}
             {members.map((member) => (
               <option key={member.id} value={member.id}>
-                {member.email}
+                {members.some(({ id, name }) => id !== member.id && name === member.name)
+                  ? `${member.name} (${member.email})`
+                  : member.name}
               </option>
             ))}
           </select>
@@ -180,7 +257,7 @@ export default function CardDialog({
           <button
             type="submit"
             className="primary"
-            disabled={isBusy || !liveCard || !value('title').trim()}
+            disabled={isBusy || isReadOnly || !liveCard || !value('title').trim()}
           >
             Save
           </button>
@@ -190,9 +267,14 @@ export default function CardDialog({
               if (mayClose()) onClose()
             }}
           >
-            Cancel
+            {isLocked ? 'Close' : 'Cancel'}
           </button>
-          <button type="button" className="danger" disabled={isBusy || !liveCard} onClick={remove}>
+          <button
+            type="button"
+            className="danger"
+            disabled={isBusy || isReadOnly || !liveCard}
+            onClick={remove}
+          >
             Delete
           </button>
         </div>

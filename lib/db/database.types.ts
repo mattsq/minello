@@ -33,14 +33,14 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "assignee_id": string | null,"created_at": string,"created_by": string | null,"description": string | null,"due_on": string | null,"id": string,"list_id": string,"position": number,"title": string,"updated_at": string
+                    "assignee_id": string | null,"created_at": string,"created_by": string | null,"description": string | null,"due_on": string | null,"id": string,"is_done": boolean,"list_id": string,"position": number,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"list_id": string,"position": number,"title": string,"updated_at"?: string
+                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"is_done"?: boolean,"list_id": string,"position": number,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"list_id"?: string,"position"?: number,"title"?: string,"updated_at"?: string
+                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"is_done"?: boolean,"list_id"?: string,"position"?: number,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -60,6 +60,32 @@ isOneToOne: false
       columns: ["list_id"]
 isOneToOne: false
       referencedRelation: "lists"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"checklist_items": {
+                  Row: {
+                    "card_id": string,"created_at": string,"created_by": string | null,"id": string,"is_done": boolean,"text": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_done"?: boolean,"text": string
+                  }
+                  Update: {
+                    "card_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_done"?: boolean,"text"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_items_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -91,17 +117,43 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "email": string,"id": string
+                    "email": string,"id": string,"name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "email": string,"id": string
+                    "email": string,"id": string,"name"?: string | null
                   }
                   Update: {
-                    "email"?: string,"id"?: string
+                    "email"?: string,"id"?: string,"name"?: string | null
                   }
                   Relationships: [
                     
+                  ]
+                },"trash": {
+                  Row: {
+                    "content": NonNullable<Json>,"deleted_at": string,"deleted_by": string,"id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content": NonNullable<Json>,"deleted_at"?: string,"deleted_by": string,"id"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "content"?: NonNullable<Json>,"deleted_at"?: string,"deleted_by"?: string,"id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trash_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trash_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"workspace_invites": {
                   Row: {
@@ -184,8 +236,14 @@ isOneToOne: false
             "can_access_board":
 { Args: { "board": string }; Returns: boolean
                            },
+"can_access_card":
+{ Args: { "card": string }; Returns: boolean
+                           },
 "can_access_list":
 { Args: { "list": string }; Returns: boolean
+                           },
+"delete_item":
+{ Args: { "item_id": string,"item_type": string }; Returns: string
                            },
 "ensure_workspace":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -204,6 +262,7 @@ isOneToOne: false
 "description": string | null,
 "due_on": string | null,
 "id": string,
+"is_done": boolean,
 "list_id": string,
 "position": number,
 "title": string,
@@ -215,6 +274,24 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"move_list":
+{ Args: { "before_list_id"?: string,"list_id": string }; Returns: {
+              "board_id": string,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"position": number
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "lists"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"restore_item":
+{ Args: { "trash_id": string }; Returns: undefined
+                           },
 "shares_workspace_with":
 { Args: { "other": string }; Returns: boolean
                            }

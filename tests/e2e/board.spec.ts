@@ -26,8 +26,8 @@ test('creates, renames and deletes a board', async ({ person }) => {
   await expect(page.getByRole('heading', { name: 'Summer holiday' })).toBeVisible()
 
   await page.goto('/app/boards')
-  page.on('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'Delete board Summer holiday' }).click()
+  await page.getByRole('button', { name: 'Options for board Summer holiday' }).click()
+  await page.getByRole('button', { name: 'Delete board' }).click()
   await expect(page.getByRole('link', { name: 'Summer holiday' })).toBeHidden()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Create a board' })).toBeVisible()
@@ -43,7 +43,6 @@ test('creates, renames and deletes lists and cards', async ({ person }) => {
   await page.getByLabel('List name').fill('To do')
   await page.keyboard.press('Enter')
   await listNamed(page, 'To do').getByRole('button', { name: 'Add a card' }).click()
-  // The form stays open, to add several cards in a row
   for (const title of ['Milk', 'Eggs']) {
     await page.getByLabel('Card title').fill(title)
     await page.keyboard.press('Enter')
@@ -52,7 +51,6 @@ test('creates, renames and deletes lists and cards', async ({ person }) => {
   await page.reload()
   await expectCards(page, 'To do', ['Milk', 'Eggs'])
 
-  page.on('dialog', (dialog) => dialog.accept())
   await cardNamed(page, 'Milk').click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await expectCards(page, 'To do', ['Eggs'])
@@ -63,11 +61,75 @@ test('creates, renames and deletes lists and cards', async ({ person }) => {
   await page.reload()
   await expectCards(page, 'Shopping', ['Eggs'])
 
-  await page.getByRole('button', { name: 'Delete list Shopping' }).click()
+  await page.getByRole('button', { name: 'Options for list Shopping' }).click()
+  await page.getByRole('button', { name: 'Delete list' }).click()
   await expect(listNamed(page, 'Shopping')).toBeHidden()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Add a list' })).toBeVisible()
   await expect(listNamed(page, 'Shopping')).toBeHidden()
+})
+
+test('adds several cards in a row to a long list', async ({ person }) => {
+  const owner = await person('owner')
+  const titles = Array.from({ length: 30 }, (_, i) => `Card ${i + 1}`)
+  const board = await createBoard(owner, { 'To do': titles })
+  const page = await openBoard(owner, board.path)
+  const field = page.getByLabel('Card title')
+
+  await page.getByRole('button', { name: 'Add a card' }).click()
+  await expect(cardNamed(page, 'Card 30')).not.toBeInViewport()
+  await page.keyboard.type('Milk')
+  await page.keyboard.press('Enter')
+  await expect(cardNamed(page, 'Milk')).toBeInViewport({ ratio: 0.9 })
+  await expect(field).toBeFocused()
+
+  await page.keyboard.type('Eggs')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(cardNamed(page, 'Eggs')).toBeInViewport({ ratio: 0.9 })
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('')
+
+  // Nothing typed is lost when a card cannot be saved
+  await page.route('**/rest/v1/cards*', (route) => route.abort())
+  await page.keyboard.type('Flour')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Could not add the card')).toBeVisible()
+  await expect(field).toHaveValue('Flour')
+})
+
+test('searches the cards of a board', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { Food: ['Café visit', 'Milk'], Home: ['Paint'], Done: [] })
+  must(
+    await owner.db
+      .from('cards')
+      .update({ description: 'Colour from the CAFE' })
+      .eq('id', board.cards.Paint.id)
+      .select()
+  )
+  const page = await openBoard(owner, board.path)
+  const search = page.getByLabel('Search cards')
+
+  await search.fill('cafe')
+  await expect(page.getByText('2 cards match your search.')).toBeVisible()
+  await expectCards(page, 'Food', ['Café visit'])
+  await expectCards(page, 'Home', ['Paint'])
+  await expect(listNamed(page, 'Done')).toBeHidden()
+
+  await search.fill('visit cafe')
+  await expect(page.getByText('1 card matches your search.')).toBeVisible()
+  await search.fill('nonsense')
+  await expect(page.getByText('No cards match your search.')).toBeVisible()
+  await search.fill('')
+  await expectCards(page, 'Food', ['Café visit', 'Milk'])
+  await expect(listNamed(page, 'Done')).toBeVisible()
+
+  // A new card is shown even when it does not match
+  await search.fill('milk')
+  await page.getByRole('button', { name: 'Add a card' }).click()
+  await page.getByLabel('Card title').fill('Bread')
+  await page.keyboard.press('Enter')
+  await expectCards(page, 'Food', ['Café visit', 'Milk', 'Bread'])
 })
 
 test('edits every field of a card', async ({ person }) => {
@@ -77,10 +139,10 @@ test('edits every field of a card', async ({ person }) => {
   const page = await openBoard(owner, board.path)
 
   await cardNamed(page, 'Old title').click()
-  await page.getByLabel('Title').fill('New title')
+  await page.getByRole('dialog').getByLabel('Title').fill('New title')
   await page.getByLabel('Description').fill('Some details')
   await page.getByLabel('Due date').fill('2030-12-31')
-  await page.getByLabel('Assignee').selectOption(partner.email)
+  await page.getByLabel('Assignee').selectOption(partner.email.split('@')[0])
   await page.getByRole('dialog').getByLabel('List').selectOption('Done')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -99,7 +161,7 @@ test('opens and closes a card with the keyboard', async ({ person }) => {
   const board = await createBoard(owner, { 'To do': ['Card'] })
   const page = await openBoard(owner, board.path)
 
-  await cardNamed(page, 'Card').focus()
+  await cardNamed(page, 'Card').getByRole('button').focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -197,4 +259,45 @@ test.describe('with two people on the same board', () => {
     await expect(page.getByLabel('Description')).toHaveValue('A long thought')
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
+})
+
+test('ticks a card off and back on', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { 'To do': ['Dishes'] })
+  const page = await openBoard(owner, board.path)
+  const isDone = async () =>
+    must(await admin.from('cards').select().eq('id', board.cards.Dishes.id).single()).is_done
+
+  const checkbox = page.getByRole('checkbox', { name: 'Finished: Dishes' })
+  await checkbox.click()
+  await expect(checkbox).toBeChecked()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect.poll(isDone).toBe(true)
+  await page.reload()
+  await expect(checkbox).toBeChecked()
+
+  // With the keyboard, where Space on the rest of the card picks it up instead
+  await checkbox.focus()
+  await page.keyboard.press('Space')
+  await expect(checkbox).not.toBeChecked()
+  await expect.poll(isDone).toBe(false)
+})
+
+test('due dates stand out when they are close', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { 'To do': ['Late', 'Now', 'Soon', 'Far', 'Finished'] })
+  const dueOn = { Late: '2030-05-31', Now: '2030-06-01', Soon: '2030-06-02', Far: '2030-06-03' }
+  for (const [title, due_on] of Object.entries({ ...dueOn, Finished: '2030-05-31' })) {
+    const edits = { due_on, is_done: title === 'Finished' }
+    must(await owner.db.from('cards').update(edits).eq('id', board.cards[title].id).select())
+  }
+  const page = await owner.openPage()
+  await page.clock.setFixedTime(new Date(2030, 5, 1, 12))
+  await page.goto(board.path)
+
+  await expect(cardNamed(page, 'Late')).toContainText('Overdue · 31 May 2030')
+  await expect(cardNamed(page, 'Now').locator('.due')).toHaveText('Today')
+  await expect(cardNamed(page, 'Soon').locator('.due')).toHaveText('Tomorrow')
+  await expect(cardNamed(page, 'Far').locator('.due')).toHaveText('Due 3 Jun 2030')
+  await expect(cardNamed(page, 'Finished').locator('.due')).toHaveText('Due 31 May 2030')
 })

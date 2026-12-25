@@ -58,6 +58,16 @@ test('press and hold drags a card to another list', async ({ person }) => {
   await expectSavedCards(page, board.lists.Done, ['A'])
 })
 
+test('press and hold on its name drags a list', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { One: ['A'], Two: ['B'] })
+  const page = await openBoard(owner, board.path)
+
+  const one = (await listNamed(page, 'One').boundingBox())!
+  await swipe(page, { x: one.x + 40, y: one.y + 25 }, { x: one.x + 340, y: one.y + 25 }, 350)
+  await expect(page.getByTestId('list').getByRole('heading')).toHaveText(['Two', 'One'])
+})
+
 test('a quick swipe scrolls instead of dragging', async ({ person }) => {
   const owner = await person('owner')
   const board = await createBoard(owner, { 'To do': ['A', 'B'], Doing: [], Done: [] })
@@ -76,7 +86,7 @@ test('nothing is wider than the screen', async ({ person }) => {
   const board = await createBoard(owner, { 'To do': ['A'] })
   const page = await openBoard(owner, board.path)
 
-  for (const path of [board.path, '/app/boards']) {
+  for (const path of [board.path, '/app/boards', '/app/tasks', '/app/profile']) {
     await page.goto(path)
     await expect(page.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 })
     const [content, screen] = await page.evaluate(() => [

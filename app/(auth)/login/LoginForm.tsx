@@ -1,7 +1,8 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { keepSavedBoards } from '@/lib/savedBoards'
 import { createClient } from '@/lib/supabase/client'
 
 /**
@@ -17,6 +18,9 @@ export default function LoginForm({ linkFailed }: { linkFailed: boolean }) {
   const [error, setError] = useState<string | null>(
     linkFailed ? 'That login link did not work. Request a new one, or use the code instead.' : null
   )
+
+  // Nobody is logged in here, so leave nothing for the next person to read.
+  useEffect(() => keepSavedBoards([]), [])
 
   async function attempt(request: () => Promise<{ error: { message: string } | null }>) {
     setIsBusy(true)

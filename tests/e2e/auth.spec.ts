@@ -33,7 +33,7 @@ test('logs in with the emailed link, then logs out', async ({ page, request }) =
 
   await page.goto((await readEmail(request, email)).link)
   await expect(page).toHaveURL('/app/boards')
-  await expect(page.getByTestId('user-email')).toHaveText(email)
+  await expect(page.getByTestId('user-name')).toHaveText(email.split('@')[0])
   // A first login comes with a workspace, ready to use
   await expect(page.getByRole('button', { name: 'Create a board' })).toBeVisible()
 

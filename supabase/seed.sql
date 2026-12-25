@@ -8,6 +8,9 @@ values
   ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000000', 'authenticated',
    'authenticated', 'alex@example.com', now(), now(), now(), '', '', '', '');
 
+-- Alex has not chosen a name yet.
+update public.profiles set name = 'Sam' where email = 'sam@example.com';
+
 insert into public.workspaces (id, name, created_by) values
   ('00000000-0000-0000-0000-000000000001', 'Family', '00000000-0000-0000-0000-00000000000a');
 
@@ -30,3 +33,10 @@ insert into public.cards (list_id, title, description, position, due_on, assigne
   ('00000000-0000-0000-0000-000000000012', 'Tidy the garage', 'Clear out old boxes', 1, null,
    '00000000-0000-0000-0000-00000000000b'),
   ('00000000-0000-0000-0000-000000000013', 'Pay the electricity bill', null, 1, null, null);
+
+update public.cards set is_done = true where title = 'Pay the electricity bill';
+
+insert into public.checklist_items (card_id, text, is_done, created_at)
+select id, item, item = 'Choose a day', now() + n * interval '1 second'
+from public.cards, unnest(array['Choose a day', 'Buy vegetables', 'Invite grandma']) with ordinality as t (item, n)
+where title = 'Plan family dinner';
