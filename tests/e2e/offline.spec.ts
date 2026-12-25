@@ -25,7 +25,7 @@ function status(page: Page) {
 async function expectReadOnly(page: Page) {
   await expect(status(page)).toHaveText('Offline')
   await expect(page.getByText('You are offline.')).toBeVisible()
-  for (const name of ['+ Add a card', '+ Add a list', 'Delete list To do', 'Test board']) {
+  for (const name of ['+ Add a card', '+ Add a list', 'Options for list To do', 'Test board']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   }
 }
@@ -87,7 +87,7 @@ test('notices when the server cannot be reached although there is a network', as
   await readyForOffline(page)
 
   await page.route('**/rest/v1/**', (route) => route.abort())
-  await cardNamed(page, 'B').focus()
+  await cardNamed(page, 'B').getByRole('button').focus()
   await page.keyboard.press('Space')
   await expect(page.locator('.card.overlay')).toBeVisible()
   await page.keyboard.press('ArrowUp')

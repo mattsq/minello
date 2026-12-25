@@ -44,6 +44,10 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
   // Items that we have moved or ticked off on screen only, with the number of saves waiting.
   const unsaved = useRef(new Map<string, number>())
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  // The number of list moves that are on screen but not saved yet.
+  const unsavedListMoves = useRef(0)
+  // Where the database last said the lists are, to go back to when a list move fails.
+  const savedListPositions = useRef(new Map<string, number>())
 
   const change = useCallback((update: (board: BoardData) => BoardData) => {
     changeCount.current += 1
@@ -61,6 +65,17 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
     return upsert(cards, incoming)
   }, [])
 
+  /** Takes a list row from the database, but keeps the order on screen while we are changing it. */
+  const mergeList = useCallback((lists: List[], incoming: List): List[] => {
+    const current = lists.find((list) => list.id === incoming.id)
+    return upsert(
+      lists,
+      current && unsavedListMoves.current > 0
+        ? { ...incoming, position: current.position }
+        : incoming
+    )
+  }, [])
+
   const boardId = initial.id
 
   const refresh = useCallback(async () => {
@@ -75,8 +90,12 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
         }
         // Something changed while we were loading, so what we loaded may lack it.
         if (changeCount.current !== countBefore) continue
+        setIsGone(false)
         setBoard((previous) => ({
           ...fresh,
+          lists: fresh.lists.map((list) =>
+            mergeList(previous.lists.filter((l) => l.id === list.id), list)[0]
+          ),
           cards: fresh.cards.map((card) =>
             mergeCard(previous.cards.filter((c) => c.id === card.id), card)[0]
           ),
@@ -87,7 +106,7 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
       console.error(cause)
       setIsReachable(false)
     }
-  }, [supabase, boardId, mergeCard])
+  }, [supabase, boardId, mergeCard, mergeList])
 
   useEffect(() => {
     if (isReachable) return
@@ -98,13 +117,14 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
   // Keep a copy on this device, for when there is no connection. Wait for changes to
   // be saved first, because one that fails must not end up in the copy.
   useEffect(() => {
-    if (!isOffline && !isGone && unsaved.current.size === 0) saveBoard(board)
+    const isWaiting = unsaved.current.size > 0 || unsavedListMoves.current > 0
+    if (!isOffline && !isGone && !isWaiting) saveBoard(board)
   }, [board, isOffline, isGone])
 
   useEffect(() => {
     if (isSavedCopy) return
     const onList = ({ new: row }: Change<List>) => {
-      if ('id' in row) change((b) => ({ ...b, lists: upsert(b.lists, row) }))
+      if ('id' in row) change((b) => ({ ...b, lists: mergeList(b.lists, row) }))
     }
     // Delete events carry only the id, so they cannot be filtered by board.
     const onListDelete = ({ old }: Change<List>) =>
@@ -147,6 +167,12 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
         { event: 'UPDATE', schema, table: 'boards', filter: `id=eq.${boardId}` },
         ({ new: row }) => change((b) => ({ ...b, name: row.name }))
       )
+      // Somebody undid deleting this board.
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema, table: 'boards', filter: `id=eq.${boardId}` },
+        () => void refresh()
+      )
       .on('postgres_changes', { event: 'DELETE', schema, table: 'boards' }, ({ old }) => {
         if (old.id === boardId) setIsGone(true)
       })
@@ -169,7 +195,7 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
       window.removeEventListener('online', refresh)
       void supabase.removeChannel(channel)
     }
-  }, [supabase, boardId, isSavedCopy, change, mergeCard, refresh])
+  }, [supabase, boardId, isSavedCopy, change, mergeCard, mergeList, refresh])
 
   /** Reports a failed save. Returns whether the save worked. */
   function saved(problem: { message: string } | null, action: string): boolean {
@@ -209,27 +235,87 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
       .select()
       .single()
     if (!saved(error, 'rename the list') || !data) return false
-    change((b) => ({ ...b, lists: upsert(b.lists, data) }))
+    change((b) => ({ ...b, lists: mergeList(b.lists, data) }))
     return true
   }
 
-  async function deleteList(id: string) {
-    const { error } = await supabase.from('lists').delete().eq('id', id)
-    if (!saved(error, 'delete the list')) return false
-    change((b) => ({ ...b, lists: b.lists.filter((list) => list.id !== id) }))
+  /** Moves a list before another list, or to the end. Shown at once, then saved. */
+  async function moveList(id: string, beforeId: string | null) {
+    const positionsOf = (lists: List[]) => new Map(lists.map((list) => [list.id, list.position]))
+    if (unsavedListMoves.current === 0) savedListPositions.current = positionsOf(board.lists)
+    unsavedListMoves.current += 1
+    change((b) => {
+      const position = positionBefore(
+        b.lists.filter((list) => list.id !== id),
+        beforeId
+      )
+      return { ...b, lists: b.lists.map((list) => (list.id === id ? { ...list, position } : list)) }
+    })
+
+    const save = saveQueue.current.then(async () => {
+      const { data, error } = await supabase.rpc('move_list', {
+        list_id: id,
+        before_list_id: beforeId ?? undefined,
+      })
+      unsavedListMoves.current -= 1
+      if (saved(error, 'move the list') && data) {
+        savedListPositions.current = positionsOf(data)
+        change((b) => ({ ...b, lists: data.reduce(mergeList, b.lists) }))
+        return true
+      }
+      // With another move waiting, that one settles the order when it finishes.
+      if (unsavedListMoves.current > 0) return false
+      const positions = savedListPositions.current
+      change((b) => ({
+        ...b,
+        lists: b.lists.map((list) => ({
+          ...list,
+          position: positions.get(list.id) ?? list.position,
+        })),
+      }))
+      return false
+    })
+    saveQueue.current = save.then(
+      () => undefined,
+      () => undefined
+    )
+    return save
+  }
+
+  /** Deletes a list or card. Returns an id for restore(), or null if it failed. */
+  async function deleteItem(type: 'list' | 'card', id: string): Promise<string | null> {
+    const { data, error } = await supabase.rpc('delete_item', { item_type: type, item_id: id })
+    if (!saved(error, `delete the ${type}`) || !data) return null
+    change((b) => ({
+      ...b,
+      lists: b.lists.filter((list) => list.id !== id),
+      cards: b.cards.filter((card) => card.id !== id),
+    }))
+    return data
+  }
+
+  /** Puts back what deleteItem() deleted. */
+  async function restore(trashId: string) {
+    const { error } = await supabase.rpc('restore_item', { trash_id: trashId })
+    if (error) {
+      console.error('Could not undo:', error)
+      return false
+    }
+    await refresh()
     return true
   }
 
-  async function addCard(listId: string, title: string) {
+  /** Adds a card at the end of a list. Returns its id, or null if it failed. */
+  async function addCard(listId: string, title: string): Promise<string | null> {
     const position = endPosition(board.cards.filter((card) => card.list_id === listId))
     const { data, error } = await supabase
       .from('cards')
       .insert({ list_id: listId, title, position })
       .select()
       .single()
-    if (!saved(error, 'add the card') || !data) return false
+    if (!saved(error, 'add the card') || !data) return null
     change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
-    return true
+    return data.id
   }
 
   /** Saves only the fields given, so that other people's edits to the rest survive. */
@@ -245,13 +331,6 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
       change((b) => ({ ...b, cards: mergeCard(b.cards, data) }))
     }
     return listId ? moveCard(id, listId, null) : true
-  }
-
-  async function deleteCard(id: string) {
-    const { error } = await supabase.from('cards').delete().eq('id', id)
-    if (!saved(error, 'delete the card')) return false
-    change((b) => ({ ...b, cards: b.cards.filter((card) => card.id !== id) }))
-    return true
   }
 
   function countUnsaved(id: string, difference: 1 | -1) {
@@ -380,10 +459,11 @@ export function useBoard(initial: BoardData, isSavedCopy = false) {
     renameBoard,
     addList,
     renameList,
-    deleteList,
+    moveList,
+    deleteItem,
+    restore,
     addCard,
     saveCard,
-    deleteCard,
     moveCard,
     setCardDone,
     addChecklistItem,

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import {
+  admin,
   cardNamed,
   createBoard,
   expect,
@@ -85,6 +86,56 @@ test('moves a card with the keyboard', async ({ person }) => {
   ).toBeAttached()
   await page.keyboard.press('Space')
   await expectSavedCards(page, board.lists['To do'], ['B', 'A'])
+})
+
+/** Checks the order of the lists, on screen and after a reload. */
+async function expectLists(page: Page, names: string[]) {
+  const lists = page.getByTestId('list').getByRole('heading')
+  await expect(lists).toHaveText(names)
+  await expect(page.getByTestId('list').and(page.locator('[data-dragging]'))).toHaveCount(0)
+}
+
+test('reorders lists by dragging and from the menu', async ({ person }) => {
+  const owner = await person('owner')
+  const board = await createBoard(owner, { One: ['A'], Two: ['B', 'C'], Three: [] })
+  const page = await openBoard(owner, board.path)
+  const header = (name: string) => listNamed(page, name).getByRole('heading')
+
+  await drag(page, header('Three'), header('One'))
+  await expectLists(page, ['Three', 'One', 'Two'])
+  await drag(page, header('Three'), header('Two'))
+  await expectLists(page, ['One', 'Two', 'Three'])
+
+  await page.waitForTimeout(100) // dnd-kit swallows clicks for 50 ms after a drop
+  // Two quick moves in a row are both kept
+  const move = async (name: string, direction: string) => {
+    await page.getByRole('button', { name: `Options for list ${name}` }).click()
+    await page.getByRole('button', { name: direction }).click()
+  }
+  await move('One', 'Move right')
+  await move('One', 'Move right')
+  await expectLists(page, ['Two', 'Three', 'One'])
+  await expect
+    .poll(async () =>
+      (await admin.from('lists').select('name').eq('board_id', board.id).order('position')).data?.map(
+        ({ name }) => name
+      )
+    )
+    .toEqual(['Two', 'Three', 'One'])
+  await page.reload()
+  await expectLists(page, ['Two', 'Three', 'One'])
+  await expectCards(page, 'Two', ['B', 'C'])
+
+  // Two failed moves in a row go back to the saved order, not to the first failed move
+  await page.route('**/rpc/move_list', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await route.abort()
+  })
+  await move('One', 'Move left')
+  await move('One', 'Move left')
+  await expectLists(page, ['One', 'Two', 'Three'])
+  await expect(page.getByText('Could not move the list')).toBeVisible()
+  await expectLists(page, ['Two', 'Three', 'One'])
 })
 
 test('puts the card back when the move cannot be saved', async ({ person }) => {

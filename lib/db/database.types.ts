@@ -129,6 +129,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"trash": {
+                  Row: {
+                    "content": NonNullable<Json>,"deleted_at": string,"deleted_by": string,"id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content": NonNullable<Json>,"deleted_at"?: string,"deleted_by": string,"id"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "content"?: NonNullable<Json>,"deleted_at"?: string,"deleted_by"?: string,"id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trash_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trash_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspace_invites": {
                   Row: {
                     "created_at": string,"email": string,"id": string,"invited_by": string | null,"workspace_id": string
@@ -216,6 +242,9 @@ isOneToOne: false
 "can_access_list":
 { Args: { "list": string }; Returns: boolean
                            },
+"delete_item":
+{ Args: { "item_id": string,"item_type": string }; Returns: string
+                           },
 "ensure_workspace":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -245,6 +274,24 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"move_list":
+{ Args: { "before_list_id"?: string,"list_id": string }; Returns: {
+              "board_id": string,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"position": number
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "lists"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"restore_item":
+{ Args: { "trash_id": string }; Returns: undefined
+                           },
 "shares_workspace_with":
 { Args: { "other": string }; Returns: boolean
                            }

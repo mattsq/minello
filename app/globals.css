@@ -225,6 +225,73 @@ label > * {
   }
 }
 
+/* Menu */
+
+.menu {
+  position: relative;
+  flex: none;
+}
+
+.menu-items {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 0;
+  display: grid;
+  width: max-content;
+  min-width: 10rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 20%);
+}
+
+.menu-items button {
+  min-height: 2.75rem;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+
+/* "Undo" message */
+
+.undo {
+  position: fixed;
+  z-index: 20;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 1rem;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.undo-message {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 32rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: var(--radius);
+  background: #111827;
+  color: #fff;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.undo-message button {
+  flex: none;
+  border-color: #4b5563;
+  background: none;
+}
+
+.undo-message .quiet {
+  border-color: transparent;
+  color: inherit;
+}
+
 /* Page frame */
 
 .app {
@@ -423,12 +490,38 @@ label > * {
 
 .board-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
   padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+}
+
+.board-header .title {
+  flex: 1;
+}
+
+.search {
+  flex: 0 1 16rem;
+}
+
+/* On a phone, search gets its own row below the name. */
+@media (max-width: 40rem) {
+  .search {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+.search-result {
+  padding: 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.search-result:not(:empty) {
+  padding-top: 0.5rem;
 }
 
 .board-notice {
@@ -491,7 +584,18 @@ label > * {
   background: var(--list);
 }
 
+.list[data-dragging] {
+  z-index: 1;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 20%);
+}
+
 .list-header {
+  cursor: grab;
+  /* Lets a long press start a drag instead of selecting text */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;

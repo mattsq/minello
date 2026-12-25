@@ -106,7 +106,6 @@ export default function CardDialog({
   }
 
   async function remove() {
-    if (!window.confirm(`Delete the card "${card!.title}"?`)) return
     setIsBusy(true)
     const isDeleted = await onDelete()
     setIsBusy(false)

@@ -40,6 +40,7 @@ lib/
   people.ts            # names and colours of people
   positions.ts         # ordering
   savedBoards.ts       # copies of boards on the device, for offline use
+  search.ts            # which cards match a search
   supabase/            # browser and server clients
 public/sw.js           # service worker: shows /offline when a page cannot be reached
 proxy.ts               # session refresh and login redirects (Next.js "middleware")
@@ -70,6 +71,7 @@ Use sortable position for lists/cards (numeric, allow fractional inserts).
 - `lists(id, board_id, name, position, created_by, created_at)`
 - `cards(id, list_id, title, description, due_on, assignee_id, is_done, position, created_by, updated_at, created_at)`
 - `checklist_items(id, card_id, text, is_done, created_by, created_at)`: shown in the order they were added
+- `trash(id, workspace_id, content, deleted_by, deleted_at)`: deleted rows, kept for "Undo"
 
 `due_on` is a plain date, so it is the same day in every time zone. `created_by` becomes
 null when an account is deleted, so shared work survives.
@@ -119,6 +121,9 @@ local Supabase.
 
 ### Core actions
 - Create, rename and delete boards and lists
+- Reorder lists by dragging, or from their menu
+- Undo deleting a board, list or card
+- Search within the current board
 - Create and delete cards
 - Tick cards off, and hide finished ones (remembered per device)
 - Edit card (title, description, due date, assignee, list, checklist)
@@ -127,7 +132,6 @@ local Supabase.
 - Invite member by email (adds membership when they sign up / confirm)
 
 ### Nice-to-have (only if cheap)
-- Search within current board
 - "Updated just now" toast, optimistic UI
 
 ⸻
@@ -171,6 +175,19 @@ never skip a test because of a missing environment.
   in the database must agree on this.
 - `move_card(card_id, to_list_id, before_card_id)` picks the final position, and spaces the list
   out when neighbours are too close. The browser shows its own estimate until that returns.
+
+- `move_list(list_id, before_list_id)` numbers all lists of the board again.
+- While searching, "before" means before the next card or list that is visible.
+
+### Undo
+
+- The app deletes through `delete_item(item_type, item_id)`, which copies the rows to `trash`
+  and then really deletes them. `restore_item(trash_id)` inserts them again, with the same ids.
+  So queries and live updates need not know about deleted items.
+- New columns are covered automatically. A new table that belongs to a board, list or card must
+  be added to both functions, or undo brings the item back without it.
+- Deleting asks for no confirmation, because it can be undone for 10 seconds.
+- Only the person who deleted something can restore it.
 
 ### Live updates
 

@@ -85,6 +85,16 @@ create table public.checklist_items (
   created_at timestamptz not null default now()
 );
 
+-- What delete_item() removed, so that restore_item() can put it back. Only those two
+-- functions use it. `content` holds the deleted rows of each table.
+create table public.trash (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  content jsonb not null,
+  deleted_by uuid not null references public.profiles (id) on delete cascade,
+  deleted_at timestamptz not null default now()
+);
+
 create index on public.workspace_members (user_id);
 create index on public.workspace_invites (email);
 create index on public.boards (workspace_id);
@@ -244,6 +254,8 @@ alter table public.boards enable row level security;
 alter table public.lists enable row level security;
 alter table public.cards enable row level security;
 alter table public.checklist_items enable row level security;
+-- No policies: nobody reads or writes the trash directly.
+alter table public.trash enable row level security;
 
 create policy "Read your own profile and those of fellow members"
   on public.profiles for select to authenticated
@@ -366,6 +378,7 @@ create policy "Members delete checklist items"
 revoke all on all tables in schema public from public, anon, authenticated;
 
 grant select on all tables in schema public to authenticated;
+revoke all on public.trash from authenticated;
 grant insert, delete on public.boards, public.lists, public.cards, public.checklist_items,
   public.workspace_invites to authenticated;
 grant delete on public.workspace_members to authenticated;
@@ -486,6 +499,150 @@ begin
 end;
 $$;
 
+-- Moves a list directly before another list, or to the end when before_list_id is null,
+-- and returns the board's lists. Boards have few lists, so it simply numbers them again.
+-- Runs with the caller's own rights, so RLS applies.
+create function public.move_list(list_id uuid, before_list_id uuid default null)
+returns setof public.lists
+language plpgsql set search_path = ''
+as $$
+declare
+  board uuid;
+begin
+  select l.board_id into board from public.lists l where l.id = move_list.list_id;
+  -- One move at a time per board, so that the order is never computed from stale data.
+  perform 1 from public.boards where id = board for update;
+  if not found then
+    raise exception 'List not found' using errcode = 'P0002';
+  end if;
+
+  with others as (
+    select l.id, row_number() over (order by l.position, l.id)::numeric as n
+    from public.lists l
+    where l.board_id = board and l.id <> move_list.list_id
+  ), placed as (
+    select id, n from others
+    union all
+    select move_list.list_id, coalesce(
+      (select n - 0.5 from others where id = before_list_id),
+      (select count(*) + 1 from others)
+    )
+  ), numbered as (
+    select id, row_number() over (order by n) as n from placed
+  )
+  update public.lists l
+  set position = numbered.n
+  from numbered
+  where l.id = numbered.id and l.position <> numbered.n;
+
+  return query select l.* from public.lists l where l.board_id = board;
+end;
+$$;
+
+-- Deletes a board, list or card with everything in it, and returns an id that
+-- restore_item() accepts. A table that belongs to one of these must be added to both
+-- functions, or "Undo" brings the item back without it.
+-- Security definer because only these functions can use the trash.
+create function public.delete_item(item_type text, item_id uuid)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  ws uuid;
+  list_ids uuid[];
+  card_ids uuid[];
+  trash_id uuid;
+begin
+  ws := case item_type
+    when 'board' then (select workspace_id from public.boards where id = item_id)
+    when 'list' then (
+      select b.workspace_id
+      from public.lists l join public.boards b on b.id = l.board_id
+      where l.id = item_id
+    )
+    when 'card' then (
+      select b.workspace_id
+      from public.cards c
+      join public.lists l on l.id = c.list_id
+      join public.boards b on b.id = l.board_id
+      where c.id = item_id
+    )
+  end;
+  if ws is null or not public.is_workspace_member(ws) then
+    raise exception 'Item not found' using errcode = 'P0002';
+  end if;
+
+  -- Lock from the top down, so that nothing can be added after it has been copied.
+  perform 1 from public.boards where item_type = 'board' and id = item_id for update;
+  list_ids := array(
+    select id from public.lists
+    where (item_type = 'board' and board_id = item_id) or (item_type = 'list' and id = item_id)
+    order by id
+    for update
+  );
+  card_ids := array(
+    select id from public.cards
+    where list_id = any (list_ids) or (item_type = 'card' and id = item_id)
+    order by id
+    for update
+  );
+
+  insert into public.trash (workspace_id, deleted_by, content)
+  values (ws, auth.uid(), jsonb_build_object(
+    'boards', (
+      select jsonb_agg(to_jsonb(b)) from public.boards b
+      where item_type = 'board' and b.id = item_id
+    ),
+    'lists', (select jsonb_agg(to_jsonb(l)) from public.lists l where l.id = any (list_ids)),
+    'cards', (select jsonb_agg(to_jsonb(c)) from public.cards c where c.id = any (card_ids)),
+    'checklist_items', (
+      select jsonb_agg(to_jsonb(i)) from public.checklist_items i
+      where i.card_id = any (card_ids)
+    )
+  ))
+  returning id into trash_id;
+
+  -- What a list or board contains is deleted by cascade.
+  delete from public.boards where item_type = 'board' and id = item_id;
+  delete from public.lists where item_type = 'list' and id = item_id;
+  delete from public.cards where item_type = 'card' and id = item_id;
+
+  -- "Undo" is offered for seconds, so a day is plenty.
+  delete from public.trash where deleted_at < now() - interval '1 day';
+  return trash_id;
+end;
+$$;
+
+-- Puts back what the caller deleted. Fails if what it belonged to is gone too.
+create function public.restore_item(trash_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  saved jsonb;
+begin
+  delete from public.trash
+  where id = trash_id
+    and deleted_by = (select auth.uid())
+    and public.is_workspace_member(workspace_id)
+  returning content into saved;
+  if saved is null then
+    raise exception 'Nothing to restore' using errcode = 'P0002';
+  end if;
+
+  insert into public.boards
+  select * from jsonb_populate_recordset(null::public.boards, nullif(saved -> 'boards', 'null'));
+  insert into public.lists
+  select * from jsonb_populate_recordset(null::public.lists, nullif(saved -> 'lists', 'null'));
+  insert into public.cards
+  select * from jsonb_populate_recordset(null::public.cards, nullif(saved -> 'cards', 'null'));
+  insert into public.checklist_items
+  select * from jsonb_populate_recordset(
+    null::public.checklist_items, nullif(saved -> 'checklist_items', 'null')
+  );
+end;
+$$;
+
 -- Supabase grants execute on new functions to everyone. Only signed-in people
 -- need these, and nobody needs to call the trigger functions.
 revoke execute on all functions in schema public from public, anon, authenticated;
@@ -497,7 +654,10 @@ grant execute on function
   public.can_access_card(uuid),
   public.shares_workspace_with(uuid),
   public.ensure_workspace(),
-  public.move_card(uuid, uuid, uuid)
+  public.move_card(uuid, uuid, uuid),
+  public.move_list(uuid, uuid),
+  public.delete_item(text, uuid),
+  public.restore_item(uuid)
 to authenticated;
 
 -- ============================================================================
