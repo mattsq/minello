@@ -14,6 +14,7 @@ interface ListColumnProps {
   onRename: (name: string) => Promise<boolean>
   onDelete: () => void
   onAddCard: (title: string) => Promise<boolean>
+  onSetCardDone: (id: string, isDone: boolean) => void
   onOpenCard: (id: string) => void
 }
 
@@ -24,6 +25,7 @@ export default function ListColumn({
   onRename,
   onDelete,
   onAddCard,
+  onSetCardDone,
   onOpenCard,
 }: ListColumnProps) {
   const { setNodeRef } = useDroppable({ id: list.id })
@@ -51,6 +53,7 @@ export default function ListColumn({
               key={card.id}
               card={card}
               members={members}
+              onSetDone={(isDone) => onSetCardDone(card.id, isDone)}
               onOpen={() => onOpenCard(card.id)}
             />
           ))}

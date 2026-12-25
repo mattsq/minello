@@ -19,6 +19,39 @@ test('lists my cards from every board, soonest first', async ({ person }) => {
   await expect(page.getByTestId('task').first()).toContainText('Test board · Errands')
 })
 
+test('ticks a task off, and can undo that until the next visit', async ({ person }) => {
+  const me = await person('me')
+  const board = await createBoard(me, { 'To do': ['First', 'Second'] })
+  must(await me.db.from('cards').update({ assignee_id: me.id }).eq('list_id', board.lists['To do'].id).select())
+  const savedAsDone = async () =>
+    must(await admin.from('cards').select('title').eq('list_id', board.lists['To do'].id).eq('is_done', true))
+
+  const page = await me.openPage()
+  await page.goto('/app/tasks')
+  const box = page.getByLabel('Finished: First')
+  await box.check()
+  await expect.poll(savedAsDone).toEqual([{ title: 'First' }])
+  await box.uncheck()
+  await expect.poll(savedAsDone).toEqual([])
+  await box.check()
+  await expect.poll(savedAsDone).toEqual([{ title: 'First' }])
+
+  await page.reload()
+  await expect(page.getByTestId('task').locator('.card-title')).toHaveText(['Second'])
+})
+
+test('puts the tick back when it cannot be saved', async ({ person }) => {
+  const me = await person('me')
+  const board = await createBoard(me, { 'To do': ['Card'] })
+  must(await me.db.from('cards').update({ assignee_id: me.id }).eq('id', board.cards.Card.id).select())
+  const page = await me.openPage()
+  await page.goto('/app/tasks')
+  await page.route('**/rest/v1/cards*', (route) => route.abort())
+  await page.getByLabel('Finished: Card').click()
+  await expect(page.getByText('Could not save the change')).toBeVisible()
+  await expect(page.getByLabel('Finished: Card')).not.toBeChecked()
+})
+
 test('says so when nothing is assigned to me', async ({ person }) => {
   const page = await (await person('me')).openPage()
   await page.goto('/app/tasks')

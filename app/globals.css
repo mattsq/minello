@@ -1,13 +1,50 @@
+/* Every colour lives here, once for light and once for dark, so that rules never need
+   to know which one is showing. The header is dark in both. */
 :root {
   --text: #1f2937;
   --muted: #5b6472;
   --line: #d6dae1;
   --surface: #ffffff;
   --page: #f1f3f6;
+  --list: #e2e6ec;
+  --hover: rgb(0 0 0 / 6%);
   --accent: #2563eb;
+  --on-accent: #ffffff;
   --danger: #b42318;
+  --danger-line: #f0b4ae;
+  --danger-surface: #fdecea;
+  --warning: #7a4d00;
+  --warning-line: #e3c878;
+  --warning-surface: #fff8e1;
+  --success: #047857;
+  --shadow: rgb(0 0 0 / 20%);
+  --backdrop: rgb(0 0 0 / 50%);
   --radius: 8px;
   color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e5e7eb;
+    --muted: #a3adbb;
+    --line: #3b4657;
+    --surface: #242e3d;
+    --page: #0d121b;
+    --list: #18202c;
+    --hover: rgb(255 255 255 / 9%);
+    --accent: #7ab0ff;
+    --on-accent: #0b1424;
+    --danger: #ff9d94;
+    --danger-line: #7d3a35;
+    --danger-surface: #3a1d1c;
+    --warning: #f5cf73;
+    --warning-line: #6e5820;
+    --warning-surface: #332a12;
+    --success: #4ad3a0;
+    --shadow: rgb(0 0 0 / 60%);
+    --backdrop: rgb(0 0 0 / 65%);
+    color-scheme: dark;
+  }
 }
 
 * {
@@ -78,7 +115,7 @@ button:disabled {
 .primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .danger {
@@ -132,14 +169,14 @@ label > * {
 
 .notice {
   padding: 0.625rem 0.75rem;
-  border: 1px solid #e3c878;
+  border: 1px solid var(--warning-line);
   border-radius: var(--radius);
-  background: #fff8e1;
+  background: var(--warning-surface);
 }
 
 .notice.error {
-  border-color: #f0b4ae;
-  background: #fdecea;
+  border-color: var(--danger-line);
+  background: var(--danger-surface);
   color: var(--danger);
 }
 
@@ -180,7 +217,7 @@ label > * {
   .add-button:hover,
   .quiet:hover,
   .title button:hover {
-    background: rgb(0 0 0 / 6%);
+    background: var(--hover);
   }
 }
 
@@ -309,20 +346,8 @@ label > * {
   gap: 0.5rem;
 }
 
-.tasks li {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
 .tasks a {
-  flex: 1;
-  min-width: 0;
-  padding: 0.75rem;
   color: inherit;
-  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
@@ -444,7 +469,7 @@ label > * {
 }
 
 .status[data-connected='true'] {
-  color: #047857;
+  color: var(--success);
 }
 
 .lists {
@@ -466,7 +491,7 @@ label > * {
   max-height: 100%;
   padding: 0.5rem;
   border-radius: var(--radius);
-  background: #e2e6ec;
+  background: var(--list);
 }
 
 .list-header {
@@ -483,11 +508,33 @@ label > * {
 }
 
 .card {
-  padding: 0.625rem 0.75rem;
+  display: flex;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
   overflow-wrap: anywhere;
+}
+
+/* The padding makes a target that a finger can hit */
+.card-check {
+  flex: none;
+  padding: 0.6875rem 0.5rem 0.6875rem 0.75rem;
+  cursor: pointer;
+}
+
+input[type='checkbox'] {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.card-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem 0.75rem 0.625rem 0.25rem;
+  border-radius: 6px;
   cursor: grab;
   /* Lets a long press start a drag instead of selecting text */
   touch-action: manipulation;
@@ -496,7 +543,7 @@ label > * {
   -webkit-touch-callout: none;
 }
 
-.card:focus-visible {
+.card-body:focus-visible {
   outline-offset: -2px;
 }
 
@@ -505,8 +552,16 @@ label > * {
 }
 
 .card.overlay {
-  box-shadow: 0 6px 16px rgb(0 0 0 / 20%);
+  box-shadow: 0 6px 16px var(--shadow);
+}
+
+.card.overlay .card-body {
   cursor: grabbing;
+}
+
+.card[data-done] .card-title {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .card-title {
@@ -532,6 +587,23 @@ label > * {
   font-size: 0.8125rem;
 }
 
+.due[data-urgency='overdue'],
+.due[data-urgency='today'] {
+  padding: 0 0.375rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.due[data-urgency='overdue'] {
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+
+.due[data-urgency='today'] {
+  background: var(--warning-surface);
+  color: var(--warning);
+}
+
 /* Card dialog */
 
 dialog {
@@ -541,11 +613,12 @@ dialog {
   border: 0;
   border-radius: var(--radius);
   color: inherit;
+  background: var(--surface);
   overflow: auto;
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: var(--backdrop);
 }
 
 dialog form {

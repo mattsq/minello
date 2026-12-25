@@ -68,9 +68,20 @@ create table public.cards (
   description text check (char_length(description) <= 20000),
   due_on date,
   assignee_id uuid references public.profiles (id) on delete set null,
+  is_done boolean not null default false,
   position numeric not null,
   created_by uuid default auth.uid() references public.profiles (id) on delete set null,
   updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+-- Shown in the order they were added.
+create table public.checklist_items (
+  id uuid primary key default gen_random_uuid(),
+  card_id uuid not null references public.cards (id) on delete cascade,
+  text text not null check (char_length(btrim(text)) between 1 and 500),
+  is_done boolean not null default false,
+  created_by uuid default auth.uid() references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
 
@@ -80,6 +91,7 @@ create index on public.boards (workspace_id);
 create index on public.lists (board_id, position);
 create index on public.cards (list_id, position);
 create index on public.cards (assignee_id);
+create index on public.checklist_items (card_id);
 
 -- ============================================================================
 -- Triggers
@@ -194,6 +206,20 @@ as $$
   );
 $$;
 
+create function public.can_access_card(card uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.cards c
+    join public.lists l on l.id = c.list_id
+    join public.boards b on b.id = l.board_id
+    join public.workspace_members m on m.workspace_id = b.workspace_id
+    where c.id = card and m.user_id = (select auth.uid())
+  );
+$$;
+
 create function public.shares_workspace_with(other uuid)
 returns boolean
 language sql stable security definer set search_path = ''
@@ -217,6 +243,7 @@ alter table public.workspace_invites enable row level security;
 alter table public.boards enable row level security;
 alter table public.lists enable row level security;
 alter table public.cards enable row level security;
+alter table public.checklist_items enable row level security;
 
 create policy "Read your own profile and those of fellow members"
   on public.profiles for select to authenticated
@@ -314,21 +341,39 @@ create policy "Members delete cards"
   on public.cards for delete to authenticated
   using (public.can_access_list(list_id));
 
+create policy "Members read checklists"
+  on public.checklist_items for select to authenticated
+  using (public.can_access_card(card_id));
+
+create policy "Members add to checklists"
+  on public.checklist_items for insert to authenticated
+  with check (public.can_access_card(card_id) and created_by = (select auth.uid()));
+
+create policy "Members tick off checklist items"
+  on public.checklist_items for update to authenticated
+  using (public.can_access_card(card_id))
+  with check (public.can_access_card(card_id));
+
+create policy "Members delete checklist items"
+  on public.checklist_items for delete to authenticated
+  using (public.can_access_card(card_id));
+
 -- ============================================================================
 -- Privileges. RLS decides which rows; these decide which operations and columns.
--- created_by, workspace_id and board_id cannot be rewritten after creation.
+-- created_by, workspace_id, board_id and card_id cannot be rewritten after creation.
 -- ============================================================================
 
 revoke all on all tables in schema public from public, anon, authenticated;
 
 grant select on all tables in schema public to authenticated;
-grant insert, delete on public.boards, public.lists, public.cards, public.workspace_invites
-  to authenticated;
+grant insert, delete on public.boards, public.lists, public.cards, public.checklist_items,
+  public.workspace_invites to authenticated;
 grant delete on public.workspace_members to authenticated;
 grant update (name) on public.profiles, public.workspaces, public.boards to authenticated;
 grant update (name, position) on public.lists to authenticated;
-grant update (title, description, due_on, assignee_id, list_id, position) on public.cards
+grant update (title, description, due_on, assignee_id, is_done, list_id, position) on public.cards
   to authenticated;
+grant update (is_done) on public.checklist_items to authenticated;
 grant all on all tables in schema public to service_role;
 
 -- ============================================================================
@@ -449,6 +494,7 @@ grant execute on function
   public.is_workspace_owner(uuid),
   public.can_access_board(uuid),
   public.can_access_list(uuid),
+  public.can_access_card(uuid),
   public.shares_workspace_with(uuid),
   public.ensure_workspace(),
   public.move_card(uuid, uuid, uuid)
@@ -458,4 +504,5 @@ to authenticated;
 -- Realtime
 -- ============================================================================
 
-alter publication supabase_realtime add table public.boards, public.lists, public.cards;
+alter publication supabase_realtime add table
+  public.boards, public.lists, public.cards, public.checklist_items;

@@ -33,14 +33,14 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "assignee_id": string | null,"created_at": string,"created_by": string | null,"description": string | null,"due_on": string | null,"id": string,"list_id": string,"position": number,"title": string,"updated_at": string
+                    "assignee_id": string | null,"created_at": string,"created_by": string | null,"description": string | null,"due_on": string | null,"id": string,"is_done": boolean,"list_id": string,"position": number,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"list_id": string,"position": number,"title": string,"updated_at"?: string
+                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"is_done"?: boolean,"list_id": string,"position": number,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"list_id"?: string,"position"?: number,"title"?: string,"updated_at"?: string
+                    "assignee_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_on"?: string | null,"id"?: string,"is_done"?: boolean,"list_id"?: string,"position"?: number,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -60,6 +60,32 @@ isOneToOne: false
       columns: ["list_id"]
 isOneToOne: false
       referencedRelation: "lists"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"checklist_items": {
+                  Row: {
+                    "card_id": string,"created_at": string,"created_by": string | null,"id": string,"is_done": boolean,"text": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_done"?: boolean,"text": string
+                  }
+                  Update: {
+                    "card_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_done"?: boolean,"text"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_items_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -184,6 +210,9 @@ isOneToOne: false
             "can_access_board":
 { Args: { "board": string }; Returns: boolean
                            },
+"can_access_card":
+{ Args: { "card": string }; Returns: boolean
+                           },
 "can_access_list":
 { Args: { "list": string }; Returns: boolean
                            },
@@ -204,6 +233,7 @@ isOneToOne: false
 "description": string | null,
 "due_on": string | null,
 "id": string,
+"is_done": boolean,
 "list_id": string,
 "position": number,
 "title": string,

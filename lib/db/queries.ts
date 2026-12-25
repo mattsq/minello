@@ -88,12 +88,13 @@ export async function fetchWorkspaces(supabase: Client): Promise<WorkspaceData[]
   }))
 }
 
-/** Loads the cards assigned to somebody on every board, soonest first and undated ones last. */
+/** Loads the unfinished cards assigned to somebody on every board, soonest first and undated ones last. */
 export async function fetchTasks(supabase: Client, userId: string): Promise<Task[]> {
   const { data, error } = await supabase
     .from('cards')
     .select('*, lists(name, boards(id, name))')
     .eq('assignee_id', userId)
+    .eq('is_done', false)
     .order('due_on', { nullsFirst: false })
     .order('created_at')
     .order('id')
