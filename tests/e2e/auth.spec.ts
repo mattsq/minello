@@ -1,88 +1,68 @@
-import { test, expect } from '@playwright/test'
+import type { APIRequestContext } from '@playwright/test'
+import { expect, test, uniqueEmail } from '../fixtures'
 
-test.describe('Authentication', () => {
-  test('can visit login page and see magic link form', async ({ page }) => {
-    await page.goto('/login')
+/** Reads the newest email to an address from Mailpit, which local Supabase runs. */
+async function readEmail(request: APIRequestContext, to: string) {
+  const mailpit = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324'
+  let html = ''
+  await expect(async () => {
+    const found = await request.get(`${mailpit}/api/v1/search`, { params: { query: `to:${to}` } })
+    const { messages } = await found.json()
+    expect(messages).toHaveLength(1)
+    html = (await (await request.get(`${mailpit}/api/v1/message/${messages[0].ID}`)).json()).HTML
+  }).toPass({ timeout: 10_000 })
+  return {
+    link: html.match(/href="([^"]+)"/)![1].replaceAll('&amp;', '&'),
+    code: html.replace(/<[^>]+>/g, ' ').match(/\b\d{6}\b/)![0],
+  }
+}
 
-    await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible()
-    await expect(page.getByPlaceholder('Enter your email')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Send Magic Link' })).toBeVisible()
-  })
-
-  test('can submit email for magic link', async ({ page }) => {
-    // Note: This test may encounter rate limiting in CI due to retries
-    // Rate limiting is expected Supabase behavior and indicates the endpoint is working
-
-    // Capture console messages for debugging
-    const consoleMessages: string[] = []
-    page.on('console', msg => consoleMessages.push(`${msg.type()}: ${msg.text()}`))
-
-    await page.goto('/login')
-
-    const emailInput = page.getByPlaceholder('Enter your email')
-    // Use a real domain - Supabase blocks test domains like example.com
-    // In CI, this comes from the TEST_EMAIL_ACCOUNT secret
-    const testEmail = process.env.TEST_EMAIL_ACCOUNT || 'playwright-test@gmail.com'
-    await emailInput.fill(testEmail)
-
-    await page.getByRole('button', { name: 'Send Magic Link' }).click()
-
-    // Wait a bit for the response
-    await page.waitForTimeout(2000)
-
-    // Check for success or rate limit message (both are acceptable outcomes)
-    const successMessage = page.getByText('Check your email for the login link!')
-    const rateLimitMessage = page.locator('div').filter({ hasText: /for security purposes|only request this after/i })
-    const errorMessage = page.locator('div').filter({ hasText: /error|invalid|failed/i })
-
-    const hasSuccess = await successMessage.isVisible().catch(() => false)
-    const hasRateLimit = await rateLimitMessage.first().isVisible().catch(() => false)
-    const hasError = await errorMessage.first().isVisible().catch(() => false)
-
-    // Log console messages and page content for debugging
-    if (!hasSuccess && !hasRateLimit) {
-      console.log('Console messages:', consoleMessages)
-      const bodyText = await page.locator('body').textContent()
-      console.log('Page body text:', bodyText)
-    }
-
-    // Rate limiting is expected behavior in CI due to retries - treat as success
-    if (hasRateLimit) {
-      console.log('Rate limit encountered (expected in CI with retries) - test passes')
-      return // Test passes - rate limit means the endpoint is working
-    }
-
-    // Should show success message OR we need to understand why it failed
-    if (!hasSuccess && hasError) {
-      const errorText = await errorMessage.first().textContent()
-      throw new Error(`Auth failed with error: ${errorText}. Console: ${consoleMessages.join(', ')}`)
-    }
-
-    await expect(successMessage).toBeVisible()
-
-    // Email input should be cleared
-    await expect(emailInput).toHaveValue('')
-  })
-
-  test('unauthenticated user cannot access app routes', async ({ page }) => {
-    // Try to access boards page
-    await page.goto('/app/boards')
-
-    // Should be redirected to login
+test('the app pages need a login', async ({ page }) => {
+  for (const path of ['/', '/app/boards', '/app/board/00000000-0000-0000-0000-000000000000']) {
+    await page.goto(path)
     await expect(page).toHaveURL('/login')
-  })
+  }
+})
 
-  // Note: Full auth flow test with actual magic link requires either:
-  // 1. Email service integration in test environment
-  // 2. Test API to create authenticated sessions
-  // This will be expanded when we have test user setup
-  test.skip('authenticated user can access boards and logout', async ({ page }) => {
-    // TODO: Implement with test auth helper in later tickets
-    // This would test:
-    // 1. Login with test credentials
-    // 2. See user email in header
-    // 3. Access /app/boards
-    // 4. Click logout
-    // 5. Redirected to login
-  })
+test('logs in with the emailed link, then logs out', async ({ page, request }) => {
+  const email = uniqueEmail('link')
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('button', { name: 'Send login email' }).click()
+  await expect(page.getByText('Check your email')).toBeVisible()
+
+  await page.goto((await readEmail(request, email)).link)
+  await expect(page).toHaveURL('/app/boards')
+  await expect(page.getByTestId('user-email')).toHaveText(email)
+  // A first login comes with a workspace, ready to use
+  await expect(page.getByRole('button', { name: 'Create a board' })).toBeVisible()
+
+  await page.goto('/login')
+  await expect(page).toHaveURL('/app/boards')
+
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page).toHaveURL('/login')
+  await page.goto('/app/boards')
+  await expect(page).toHaveURL('/login')
+})
+
+test('logs in with the emailed code', async ({ page, request }) => {
+  const email = uniqueEmail('code')
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('button', { name: 'Send login email' }).click()
+
+  const { code } = await readEmail(request, email)
+  await page.getByLabel('Code').fill(code === '000000' ? '111111' : '000000')
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+
+  await page.getByLabel('Code').fill(code)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await expect(page).toHaveURL('/app/boards')
+})
+
+test('explains a login link that does not work', async ({ page }) => {
+  await page.goto('/auth/callback?code=not-a-real-code')
+  await expect(page.getByText('That login link did not work.')).toBeVisible()
 })
