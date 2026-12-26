@@ -58,6 +58,7 @@ create table public.lists (
   name text not null check (char_length(btrim(name)) between 1 and 200),
   position numeric not null,
   created_by uuid default auth.uid() references public.profiles (id) on delete set null,
+  updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
 
@@ -136,6 +137,10 @@ $$;
 
 create trigger touch_updated_at
   before update on public.cards
+  for each row execute function public.touch_updated_at();
+
+create trigger touch_updated_at
+  before update on public.lists
   for each row execute function public.touch_updated_at();
 
 -- If the last owner goes (for example, their account is deleted), the member who

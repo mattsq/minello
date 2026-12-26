@@ -53,6 +53,7 @@ supabase/
 tests/
   fixtures.ts          # logged-in people and ready-made boards
   e2e/
+  fuzz/                # uses boards at random; see README.md
 ```
 
 ⸻
@@ -69,7 +70,7 @@ Use sortable position for lists/cards (numeric, allow fractional inserts).
 - `workspace_members(workspace_id, user_id, role, created_at)`: role is `owner` or `editor`
 - `workspace_invites(id, workspace_id, email, invited_by, created_at)`: pending invites only
 - `boards(id, workspace_id, name, created_by, created_at)`
-- `lists(id, board_id, name, position, created_by, created_at)`
+- `lists(id, board_id, name, position, created_by, updated_at, created_at)`
 - `cards(id, list_id, title, description, due_on, assignee_id, is_done, position, created_by, updated_at, created_at)`
 - `checklist_items(id, card_id, text, is_done, created_by, created_at)`: shown in the order they were added
 - `trash(id, workspace_id, content, deleted_by, deleted_at)`: deleted rows, kept for "Undo"
@@ -109,6 +110,7 @@ local Supabase.
 - Checks: `pnpm typecheck`, `pnpm lint`
 - E2E: `pnpm test:e2e` (needs the local Supabase; never skips). Runs in Chromium and WebKit; add
   `--project safari` or `--project iphone` for WebKit alone
+- Fuzz: `pnpm test:fuzz` after changing `useBoard`, dragging or the card dialog. Not part of CI
 - After a schema change: `pnpm db:reset`, then `pnpm db:types`
 
 ⸻
@@ -198,9 +200,12 @@ the first reload. A test that needs both must block service workers, as `drag.sp
 ### Live updates
 
 - `useBoard` applies every Realtime event, including echoes of our own changes, because applying
-  a row twice is harmless. Do not add a filter that drops events for a while: it loses other
-  people's edits.
+  a row twice is harmless. The only exceptions are the outdated ones below. Do not add a filter
+  that drops events for a while: it loses other people's edits.
 - Realtime delete events carry only the id, and cannot be filtered by board.
+- Live updates can arrive long after the answer to a later change. Rows with an older `updated_at`
+  are ignored, and so are updates about an item that we have just deleted (`deletions`).
+- Every board write goes through `enqueue()`, so that a slow connection cannot save them out of order.
 - Save only the fields that somebody edited, so that two people can edit one card.
 
 ### Open card
