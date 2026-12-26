@@ -43,7 +43,7 @@ read them at <http://localhost:54324>.
 ## Tests
 
 ```bash
-pnpm exec playwright install chromium  # once
+pnpm exec playwright install chromium webkit  # once
 pnpm test:e2e
 ```
 
@@ -69,7 +69,13 @@ running, they use it.
 
 The offline page needs a production build, so `offline.spec.ts` fails against `pnpm dev`.
 
-Touch is tested in Chromium's phone emulation. Try a real iPhone before relying on it.
+The tests run in Chromium, the engine of Chrome, and in WebKit, the engine of Safari, each at
+desktop and phone size. To run one of the four, add `--project` with `desktop`, `phone`,
+`safari` or `iphone`. On Linux, WebKit also needs system libraries:
+`pnpm exec playwright install-deps webkit`.
+
+WebKit here is not a real iPhone. Its touches are simulated, so scrolling by finger, the
+on-screen keyboard and the app on the home screen still need a try on a real one.
 
 ## Deploy
 

@@ -20,6 +20,18 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: devices['Desktop Chrome'], testIgnore: '**/phone.spec.ts' },
     { name: 'phone', use: devices['Pixel 7'], testMatch: '**/phone.spec.ts' },
+    // WebKit is the engine of Safari. security.spec.ts uses no browser, so once is enough.
+    {
+      name: 'safari',
+      use: devices['Desktop Safari'],
+      testIgnore: ['**/phone.spec.ts', '**/security.spec.ts'],
+    },
+    // Without drag.spec.ts, because that uses a mouse.
+    {
+      name: 'iphone',
+      use: devices['iPhone 15'],
+      testIgnore: ['**/drag.spec.ts', '**/security.spec.ts'],
+    },
   ],
   webServer: {
     command: 'pnpm build && pnpm start',

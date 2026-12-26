@@ -11,6 +11,9 @@ import {
   test,
 } from '../fixtures'
 
+// Playwright cannot make requests fail in WebKit once the service worker controls the page.
+test.use({ serviceWorkers: 'block' })
+
 /** Drags with the mouse, ending at a point inside the target (0 to 1 from its top). */
 async function drag(page: Page, from: Locator, to: Locator, height = 0.5) {
   const start = (await from.boundingBox())!
