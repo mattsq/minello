@@ -59,6 +59,7 @@ running, they use it.
 | `card.spec.ts` | Finished cards, checklists, links, the Back button |
 | `drag.spec.ts` | Dragging cards and lists with a mouse, moving them without one |
 | `undo.spec.ts` | Undoing deletions |
+| `hurry.spec.ts` | Double clicks, and changes made faster than the connection can save them |
 | `phone.spec.ts` | Dragging and scrolling by touch, fitting a small screen |
 | `profile.spec.ts` | Names and the coloured initials on cards |
 | `tasks.spec.ts` | My tasks |
@@ -76,6 +77,29 @@ desktop and phone size. To run one of the four, add `--project` with `desktop`, 
 
 WebKit here is not a real iPhone. Its touches are simulated, so scrolling by finger, the
 on-screen keyboard and the app on the home screen still need a try on a real one.
+
+### Fuzz tests
+
+`pnpm test:fuzz` uses boards at random, to find what the tests above do not think of. It adds,
+drags, edits, deletes, undoes and searches, while answers and live updates arrive late and out of
+step. It plays three games:
+
+- `alone`: one person. The board must end up as that person left it, and nothing may jump back
+  and forth on the way.
+- `together`: two people at once. Both must end up seeing what is saved.
+- `failing`: some saves fail and the connection drops. The page must go back to what is saved.
+
+It is not part of CI, because it is slow and a new find would block an unrelated change. Run it
+after changing `useBoard`, dragging or the card dialog. A failure prints the seed and every step:
+
+```bash
+FUZZ_RUNS=30 pnpm test:fuzz --project desktop            # more boards per game (normally 5)
+FUZZ_SEED=516 FUZZ_RUNS=1 pnpm test:fuzz -g alone        # the choices of one failure again
+```
+
+`FUZZ_STEPS` sets the steps per person (normally 25). The projects are `desktop`, `phone` (dragging
+by finger) and `safari`. Timing still varies, so a failure may need a few tries to come back. Once
+understood, give it a test of its own in `tests/e2e/`.
 
 ## Deploy
 

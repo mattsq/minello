@@ -91,14 +91,14 @@ isOneToOne: false
                   ]
                 },"lists": {
                   Row: {
-                    "board_id": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"position": number
+                    "board_id": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"position": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "board_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"position": number
+                    "board_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"position": number,"updated_at"?: string
                   }
                   Update: {
-                    "board_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"position"?: number
+                    "board_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"position"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -281,7 +281,8 @@ isOneToOne: false
 "created_by": string | null,
 "id": string,
 "name": string,
-"position": number
+"position": number,
+"updated_at": string
             }[]
                           SetofOptions: {
         from: "*"

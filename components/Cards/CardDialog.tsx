@@ -44,6 +44,8 @@ export default function CardDialog({
   const [draft, setDraft] = useState<Draft>({})
   const [newItem, setNewItem] = useState('')
   const [isBusy, setIsBusy] = useState(false)
+  // Whether the mouse has been pressed on the dialog itself, and not only to open it.
+  const isPressed = useRef(false)
 
   // Keep showing the last version if the card is deleted, so nobody loses what they typed.
   const [lastCard, setLastCard] = useState(liveCard)
@@ -79,6 +81,17 @@ export default function CardDialog({
 
   // If the connection drops during an edit, let people finish it and save it later.
   const isLocked = isReadOnly && !hasEdits
+
+  /**
+   * The second half of a double click on a card lands on the dialog that the first half
+   * opened. Ignore it, or it closes the dialog again, or presses whatever is there.
+   */
+  function ignoreDoubleClick(event: React.MouseEvent) {
+    if (event.type === 'mousedown' && event.detail <= 1) isPressed.current = true
+    if (isPressed.current || event.detail <= 1) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
 
   function mayClose() {
     return !hasEdits || window.confirm(DISCARD_QUESTION)
@@ -130,6 +143,8 @@ export default function CardDialog({
       onCancel={(event) => {
         if (!mayClose()) event.preventDefault()
       }}
+      onMouseDownCapture={ignoreDoubleClick}
+      onClickCapture={ignoreDoubleClick}
       onMouseDown={(event) => {
         // The dialog itself is only hit outside the form, on the backdrop.
         if (event.target === dialog.current && mayClose()) onClose()
