@@ -107,7 +107,8 @@ local Supabase.
 - Local Supabase: `pnpm db:start`, `pnpm db:reset`, `pnpm db:stop`
 - Dev: `pnpm dev`
 - Checks: `pnpm typecheck`, `pnpm lint`
-- E2E: `pnpm test:e2e` (needs the local Supabase; never skips)
+- E2E: `pnpm test:e2e` (needs the local Supabase; never skips). Runs in Chromium and WebKit; add
+  `--project safari` or `--project iphone` for WebKit alone
 - After a schema change: `pnpm db:reset`, then `pnpm db:types`
 
 ⸻
@@ -166,6 +167,9 @@ These tests define "done." Agents must not merge code that breaks them.
 
 All five are automated in `tests/e2e/`. Sign in through `person()` in `tests/fixtures.ts`, and
 never skip a test because of a missing environment.
+
+In WebKit, `page.route` misses requests once the service worker controls the page, which is after
+the first reload. A test that needs both must block service workers, as `drag.spec.ts` does.
 
 ⸻
 

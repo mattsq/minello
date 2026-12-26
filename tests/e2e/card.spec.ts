@@ -175,6 +175,7 @@ test('Back asks before it discards edits', async ({ person }) => {
 
   await cardNamed(page, 'A').click()
   await page.reload()
+  await expect(page.getByText('Live', { exact: true })).toBeVisible() // so the page listens for Back
   await page.getByLabel('Description').fill('A long thought')
   for (let attempt = 0; attempt < 2; attempt++) {
     const asked = page.waitForEvent('dialog')

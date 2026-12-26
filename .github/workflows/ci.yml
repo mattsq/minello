@@ -41,7 +41,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium webkit
       # Supabase's ports are in the range that Linux hands out to outgoing connections, such as
       # image downloads. Reserve them, or starting it fails now and then with "address already in use".
       - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
